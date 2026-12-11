@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     db_password: str = Field("", validation_alias=AliasChoices("DB_PASSWORD", "password"))
     db_name: str = Field("postgres", validation_alias=AliasChoices("DB_NAME", "database"))
 
+    # Read-only role the SQL agent connects as. No default, so it never falls back to the admin user.
+    agent_db_user: str = ""
+    agent_db_password: str = ""
+
     # Models per level (see utils/llm_pick.py)
     llm_model_low: str = "gemini-3.5-flash-lite"
     llm_model_medium: str = "gemini-3.5-flash"
@@ -33,7 +37,7 @@ class Settings(BaseSettings):
 
     @property
     def db_config(self) -> dict:
-        """Keyword arguments for psycopg2.connect()."""
+        """Keyword arguments for psycopg2.connect() as the admin user."""
         return {
             "host": self.db_host,
             "port": self.db_port,
@@ -41,6 +45,13 @@ class Settings(BaseSettings):
             "password": self.db_password,
             "dbname": self.db_name,
         }
+
+    @property
+    def agent_db_config(self) -> dict:
+        """Keyword arguments for psycopg2.connect() as the SQL agent's read-only role."""
+        if not self.agent_db_user:
+            raise RuntimeError("Set AGENT_DB_USER and AGENT_DB_PASSWORD in .env (see .env.example).")
+        return {**self.db_config, "user": self.agent_db_user, "password": self.agent_db_password}
 
 
 settings = Settings()

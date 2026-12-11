@@ -22,6 +22,10 @@
 | 2.3 | Results go to the final-answer step with column names | Without names it called 20,000 the cancelled count |
 | 2.3b | SQL prompt: return only what's asked; "which … most" uses `LIMIT 1` | It returned a top-10 list instead of one answer (3 v2 failures) |
 | 2.6 | Self-correction: if the SQL errors, the AI gets the error + its SQL and retries (max 2), judged again each time | Small mistakes like `paymentsWHERE` failed the whole question. (Only database errors trigger a retry, not wrong-but-valid SQL) |
+| 3.1 | Created a read-only database user `agent_ro` (SELECT only, read-only mode, 5 s query timeout) | Even if the AI judge misses a `DELETE`, the database itself refuses it |
+| 3.2 | SQL agent logs in as `agent_ro` (read-only connection); stops with an error if it's not configured instead of falling back to admin | The agent actually uses the lock from 3.1; fail-safe |
+| 3.3 | Code-based SQL checker (`guardrails/sql_guard.py`, sqlglot) runs before the AI judge: one SELECT only, no writes anywhere, no risky functions, only our 5 tables, adds `LIMIT 1000` | Rules that never guess, cost no API call, and block `SELECT ...; DROP ...` tricks. 3 layers now: checker → AI judge → read-only user |
+| 3.4 | `tests/test_sql_guard.py`: 8 unsafe queries must be blocked, 4 safe ones must pass (`uv run pytest`) | One command proves the checker still works after any change |
 | 2.3c | ETL prompt saves `transformed_data.csv` inside the folder; tool reports failure clearly when the code errors | Files were saved with the folder's name (4 v2 failures), and failures were reported as "saved" |
 
 ## 1. Wrong answer even though the SQL was right (B9 + B16) · Phase 2 fix

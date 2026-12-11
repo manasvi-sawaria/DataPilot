@@ -4,6 +4,7 @@ import re
 from config import settings, setup_logging
 from utils.llm_pick import pick_llm
 from utils.database import DatabaseUtil
+from guardrails.sql_guard import check
 from Models.schema import AgentSchema, JudgeSchema
 from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.graph import StateGraph, START, END
@@ -47,7 +48,7 @@ def prompt_query_context(state: AgentSchema) -> dict:
 
     curated_question = state.curated_ques
 
-    obj = DatabaseUtil(settings.db_config)
+    obj = DatabaseUtil(settings.agent_db_config)
 
     schema_info = obj.schema_details("public")  # Fetch schema details for the 'public' schema
 
@@ -109,9 +110,14 @@ def generate_sql(state: AgentSchema) -> dict:
 # Is safe Node
 def is_safe_sql(state: AgentSchema) -> dict:
 
-    sql_query = state.generated_sql_query
+    # Rule-based guard first: a blocked query never reaches the judge or the database
+    sql_query, reason = check(state.generated_sql_query)
 
-    llm = pick_llm("medium")  
+    if reason:
+        logger.warning("SQL guard blocked the query: %s", reason)
+        return {"is_safe": "No", "comments": reason}
+
+    llm = pick_llm("medium")
     llm_judge = llm.with_structured_output(JudgeSchema)
 
     prompt = f"""
@@ -128,7 +134,8 @@ def is_safe_sql(state: AgentSchema) -> dict:
 
     logger.info("Judge verdict: %s (%s)", response['answer'], response['comments'])
 
-    return {"is_safe": response['answer'], "comments": response['comments']}
+    # Pass on the guard's version of the query (with LIMIT added), which is the one that gets executed
+    return {"is_safe": response['answer'], "comments": response['comments'], "generated_sql_query": sql_query}
 
 
 # Canceled SQL Query Node
@@ -136,7 +143,7 @@ def canceled_sql(state: AgentSchema) -> dict:
 
     comments = state.comments
 
-    final_answer = f"The generated SQL query was deemed unsafe to execute. The reason provided by the judge is: {comments}. Therefore, the SQL query will not be executed."
+    final_answer = f"The generated SQL query was deemed unsafe to execute. The reason is: {comments}. Therefore, the SQL query will not be executed."
 
     return {
         "final_answer": final_answer,
@@ -149,7 +156,7 @@ def execute_sql(state: AgentSchema) -> dict:
 
     sql_query = state.generated_sql_query
 
-    obj = DatabaseUtil(settings.db_config)
+    obj = DatabaseUtil(settings.agent_db_config)
 
     execution_result = obj.execute_sql(sql_query)  # Execute the SQL query on the database
 

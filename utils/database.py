@@ -7,6 +7,7 @@ logger = logging.getLogger(__name__)
 
 TEXT_TYPES = ("character varying", "character", "text")
 MAX_LISTED_VALUES = 20
+MAX_RESULT_ROWS = 1000  # most rows a query hands back to the agent
 
 # Schema text built so far in this process, so each question doesn't rebuild it
 _schema_cache = {}
@@ -17,7 +18,8 @@ class DatabaseUtil:
         self.db_config = db_config
 
         try: 
-            self.connection = psycopg2.connect(**db_config) 
+            self.connection = psycopg2.connect(**db_config)
+            self.connection.set_session(readonly=True)
 
         except Exception as e:
             logger.error("Error connecting to the database: %s", e)
@@ -126,7 +128,7 @@ class DatabaseUtil:
         try:
             cursor = connection.cursor()
             cursor.execute(query)
-            rows = cursor.fetchall()
+            rows = cursor.fetchmany(MAX_RESULT_ROWS)
 
             # A dict can't hold two keys with the same name (e.g. rider and driver first_name),
             # so number the repeats instead of silently losing a value
@@ -137,7 +139,6 @@ class DatabaseUtil:
                     name, n = f"{column.name}_{n}", n + 1
                 columns.append(name)
 
-            connection.commit()
             return str([dict(zip(columns, row)) for row in rows])
         except Exception as e:
             logger.error("Error executing query: %s", e)
