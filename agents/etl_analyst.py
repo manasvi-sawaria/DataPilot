@@ -1,14 +1,14 @@
-import os
-import sys
+import logging
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-
+from config import setup_logging
 from utils.llm_pick import pick_llm
 from utils.etl_tools import ETLTools
 from Models.schema import ETLAgentSchema
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.graph import StateGraph, START, END
 from langchain.tools import tool
+
+logger = logging.getLogger(__name__)
 
 
 #------------------------------------ AGENT TOOLS ------------------------------------#
@@ -103,9 +103,10 @@ def llm_node(state:ETLAgentSchema):
 
     final_answer = llm_bind.invoke(prompt)
 
-    state.messages = messages + [final_answer]
+    logger.info("ETL LLM tool calls: %s", final_answer.tool_calls)
 
-    return state
+    # Return only the new message; LangGraph appends it (returning the whole list would duplicate it).
+    return {"messages": [final_answer]}
 
 
 def tool_node(state:ETLAgentSchema):
@@ -126,9 +127,7 @@ def tool_node(state:ETLAgentSchema):
 
         tools_results.append(ToolMessage(content=observation, tool_call_id = tool_call['id']))
 
-    state.messages = state.messages + tools_results
-
-    return state   
+    return {"messages": tools_results}
 
 
 # Nodes & Edges
@@ -159,14 +158,8 @@ etl_analyst_graph.add_edge("tool_node", "llm_node")
 etl_analyst = etl_analyst_graph.compile()
 
 if __name__ == "__main__":
-    # Compile the Graph
-    
-
-    # Optional
-    from IPython.display import display, Image
-    img = Image(etl_analyst.get_graph().draw_mermaid_png())
-    with open("etl_analyst_graph.png", "wb") as f:
-        f.write(img.data)
+    # Run with: uv run python -m agents.etl_analyst
+    setup_logging("INFO")
 
     response = etl_analyst.invoke(
         {"messages":[HumanMessage(content="I want to extract the data from the API endpoint 'https://pokeapi.co/api/v2/pokemon' and save it to data/extract folder in the csv folder")]}
@@ -180,4 +173,4 @@ if __name__ == "__main__":
 # """)]}
 #     )    
 
-    print(response)
+    logger.info("Response: %s", response)

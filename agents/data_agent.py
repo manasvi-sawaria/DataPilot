@@ -1,59 +1,67 @@
-import os
-import sys
+import logging
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-
-from agents import sql_analyst
 from utils.llm_pick import pick_llm
-from utils.etl_tools import ETLTools
 from Models.schema import RouterSchema, DataAgentSchema
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.graph import StateGraph, START, END
-from langchain.tools import tool
 from agents.etl_analyst import etl_analyst
 from agents.sql_analyst import sql_analyst
 
+logger = logging.getLogger(__name__)
 
 llm = pick_llm("high")
 
 llm_router = llm.with_structured_output(RouterSchema)
 
+OTHER_REPLY = (
+    "Hi! I can answer questions about the ride-sharing database (rides, users, vehicles, "
+    "payments, ratings), or extract data from an API and transform it. What would you like to do?"
+)
+
 
 # ---------------------------- DATA AGENT GRAPH ---------------------------- #
+# Every node returns only the fields it changed. LangGraph merges them into the state
+# (and appends to `messages`), so nothing gets duplicated.
 
 
 def router_node(state:DataAgentSchema):
 
-    message = state.messages[-1].content
+    message = state.messages[-1].text
 
-    route_response_dict = llm_router.invoke(message).model_dump()
+    prompt = f"""
+    Classify the user's message into one of three routes:
+    - sql: a question that is answered by querying the ride-sharing database (rides, users, vehicles, payments, ratings).
+    - etl: a request to extract data from an API or file, or to transform and save data.
+    - other: a greeting, small talk or anything that is neither of the above.
 
-    route_response = route_response_dict['answer']
+    User's message: {message}
+    """
 
-    state.route_response = route_response
+    route_response = llm_router.invoke(prompt).answer
 
-    return state
+    logger.info("Routed to: %s", route_response)
+
+    return {"route_response": route_response}
+
 
 def etl_node(state:DataAgentSchema):
 
-    message = state.messages[-1].content
+    message = state.messages[-1].text
 
-    response = etl_analyst.invoke(
-             {"messages":[HumanMessage(content=f"""
-            {message}
-    """)]}
-        ) 
-    state.messages = state.messages + [response]
+    response = etl_analyst.invoke({"messages": [HumanMessage(content=message)]})
 
-    return state
+    last_message = response["messages"][-1]
+
+    return {"final_answer": last_message.text, "messages": [last_message]}
+
 
 def sql_node(state:DataAgentSchema):
 
-    message = state.messages[-1].content
+    message = state.messages[-1].text
 
     input_schema = {
         "messages": [],
-        "user_question": f"{message}",
+        "user_question": message,
         "curated_ques": "",
         "prompt_query_context": "",
         "generated_sql_query": "",
@@ -65,11 +73,19 @@ def sql_node(state:DataAgentSchema):
 
     response = sql_analyst.invoke(input_schema)
 
-    state.messages = state.messages + [response]
+    final_answer = response["final_answer"]
 
-    return state
+    return {
+        "final_answer": final_answer,
+        "generated_sql": response["generated_sql_query"],
+        "rows": response["sql_query_execution_result"] or "",
+        "messages": [AIMessage(content=final_answer)],
+    }
 
 
+def other_node(state:DataAgentSchema):
+
+    return {"final_answer": OTHER_REPLY, "messages": [AIMessage(content=OTHER_REPLY)]}
 
 
 data_agent_graph = StateGraph(DataAgentSchema)
@@ -77,6 +93,7 @@ data_agent_graph = StateGraph(DataAgentSchema)
 data_agent_graph.add_node("router_node", router_node)
 data_agent_graph.add_node("etl_node", etl_node)
 data_agent_graph.add_node("sql_node", sql_node)
+data_agent_graph.add_node("other_node", other_node)
 
 data_agent_graph.add_edge(START, "router_node")
 
@@ -86,34 +103,18 @@ def route_edge(state: DataAgentSchema) -> str:
     elif state.route_response == "etl":
         return "etl_node"
     else:
-        raise ValueError(f"Invalid route response: {state.route_response}")
+        return "other_node"
 
 
 data_agent_graph.add_conditional_edges("router_node", route_edge,
                                       {
                                           "sql_node": "sql_node",
-                                          "etl_node": "etl_node"
+                                          "etl_node": "etl_node",
+                                          "other_node": "other_node"
                                       })
 
+data_agent_graph.add_edge("sql_node", END)
+data_agent_graph.add_edge("etl_node", END)
+data_agent_graph.add_edge("other_node", END)
+
 data_agent = data_agent_graph.compile()
-
-# Optional|
-from IPython.display import display, Image
-img = Image(data_agent.get_graph().draw_mermaid_png())
-with open("data_agent_graph.png", "wb") as f:
-    f.write(img.data)
-
-
-
-if __name__ == "__main__":
-
-    response = data_agent.invoke(
-        {"messages":[HumanMessage(content="I want to extract the data from the API endpoint 'https://pokeapi.co/api/v2/pokemon' and save it to data/extract folder in the csv folder")],
-         "route_response": ""}
-    )
-
-    print(response)
-
-
-
-

@@ -24,9 +24,20 @@ class ETLAgentSchema(BaseModel):
     messages : Annotated[list,add] = Field(..., description="List of messages to be processed by the ETL agent")
 
 class RouterSchema(BaseModel):
-    answer: Literal["sql","etl"] = Field(..., description="Indicates whether the user's question is related to SQL or ETL operations")
+    answer: Literal["sql","etl","other"] = Field(
+        ...,
+        description=(
+            "'sql' = a question answered by querying the ride-sharing database "
+            "(rides, users, vehicles, payments, ratings). "
+            "'etl' = a request to extract data from an API or file, or to transform and save data. "
+            "'other' = greetings, small talk or anything that is neither."
+        ),
+    )
     comments: str = Field(..., description="Additional comments or feedback regarding the classification of the user's question")
 
 class DataAgentSchema(BaseModel):
     messages : Annotated[list,add] = Field(..., description="List of messages to be processed by the Data agent")
-    route_response : str = Field(..., description="The response from the router indicating whether to route to SQL or ETL operations")
+    route_response : str = Field("", description="The router's decision: 'sql', 'etl' or 'other'")
+    final_answer : str = Field("", description="The answer shown to the user, whichever agent produced it")
+    generated_sql : str = Field("", description="SQL the SQL agent generated (empty for other routes)")
+    rows : str = Field("", description="Raw result of running the SQL query, as text (empty for other routes)")

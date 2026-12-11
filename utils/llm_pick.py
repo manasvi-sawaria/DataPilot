@@ -1,15 +1,17 @@
-import os
-from dotenv import load_dotenv
+import logging
+
 from langchain_google_genai import ChatGoogleGenerativeAI
 
-load_dotenv()
+from config import settings, setup_logging
 
-# Cheap model for easy tasks, stronger model for hard tasks. Names come from .env.
+logger = logging.getLogger(__name__)
+
+# Cheap model for easy tasks, stronger model for hard tasks. Names come from .env via config.py.
 MODELS = {
-    "low": os.getenv("LLM_MODEL_LOW", "gemini-3.5-flash-lite"),       # rewrite question, final answer
-    "medium": os.getenv("LLM_MODEL_MEDIUM", "gemini-3.5-flash"),      # write SQL, safety judge
-    "high": os.getenv("LLM_MODEL_HIGH", "gemini-3.5-flash"),
-    "high": os.getenv("LLM_MODEL_HIGH", "gemini-3.5-flash"),        # router + ETL agent (old name kept so other files work)
+    "low": settings.llm_model_low,         # rewrite question, final answer
+    "medium": settings.llm_model_medium,   # write SQL, safety judge
+    "high": settings.llm_model_high,
+    "high": settings.llm_model_high,     # router + ETL agent (old name kept so other files work)
 }
 
 
@@ -18,10 +20,11 @@ def pick_llm(level: str):
     level = level.lower()
     if level not in MODELS:
         raise ValueError(f"Unsupported level: {level}")
-    return ChatGoogleGenerativeAI(model=MODELS[level], temperature=0)
+    return ChatGoogleGenerativeAI(model=MODELS[level], thinking_level=settings.llm_thinking)
 
 
 if __name__ == "__main__":
+    setup_logging("INFO")
     for lvl in ["low", "medium"]:
         reply = pick_llm(lvl).invoke("What is the capital of France? Answer in one word.")
-        print(lvl, MODELS[lvl], "->", reply.content)
+        logger.info("%s (%s) -> %s", lvl, MODELS[lvl], reply.text)

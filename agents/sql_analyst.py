@@ -1,18 +1,20 @@
-import os
-import sys
+import logging
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-
+from config import settings, setup_logging
 from utils.llm_pick import pick_llm
 from utils.database import DatabaseUtil
 from Models.schema import AgentSchema, JudgeSchema
 from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.graph import StateGraph, START, END
 
+logger = logging.getLogger(__name__)
+
 
 # -------------------------------------- AI Agent Code--------------------------------------
+# Every node returns only the fields it changed. LangGraph merges them into the state
+# (and appends to `messages`), so nothing gets duplicated.
 
-def curate_ques(state: AgentSchema) -> AgentSchema: 
+def curate_ques(state: AgentSchema) -> dict:
 
     user_question = state.user_question # Bcz this is a Pydantic model object
 
@@ -20,25 +22,19 @@ def curate_ques(state: AgentSchema) -> AgentSchema:
 
     response = llm.invoke(f"Curate the following question: {user_question}").text
 
-    state.curated_ques = response
-    state.messages = state.messages + [HumanMessage(content=f"{response}")]  # Append the curated question to the messages list
+    logger.info("Curated question: %s", response)
 
-    return state 
+    return {
+        "curated_ques": response,
+        "messages": [HumanMessage(content=f"{response}")],  # Append the curated question to the messages list
+    }
 
 
-def prompt_query_context(state: AgentSchema) -> AgentSchema:
+def prompt_query_context(state: AgentSchema) -> dict:
 
     curated_question = state.curated_ques
 
-    conn_details = {
-        "host": os.environ['host'],
-        "port": os.environ['port'],
-        "user": os.environ['user'],
-        "password": os.environ['password'],
-        "dbname": os.environ['database']
-    }
-
-    obj = DatabaseUtil(conn_details)
+    obj = DatabaseUtil(settings.db_config)
 
     schema_info = obj.schema_details("public")  # Fetch schema details for the 'public' schema
 
@@ -61,13 +57,11 @@ def prompt_query_context(state: AgentSchema) -> AgentSchema:
     
     """    
 
-    state.prompt_query_context = prompt
-
-    return state
+    return {"prompt_query_context": prompt}
 
 
 # Generate SQL Query Node
-def generate_sql(state: AgentSchema) -> AgentSchema:
+def generate_sql(state: AgentSchema) -> dict:
 
     prompt = state.prompt_query_context
 
@@ -75,13 +69,13 @@ def generate_sql(state: AgentSchema) -> AgentSchema:
 
     generated_sql_query = llm.invoke(prompt).text  # Generate the SQL query using the LLM
 
-    state.generated_sql_query = generated_sql_query
+    logger.info("Generated SQL: %s", generated_sql_query)
 
-    return state
+    return {"generated_sql_query": generated_sql_query}
 
 
 # Is safe Node
-def is_safe_sql(state: AgentSchema) -> AgentSchema:
+def is_safe_sql(state: AgentSchema) -> dict:
 
     sql_query = state.generated_sql_query
 
@@ -99,47 +93,41 @@ def is_safe_sql(state: AgentSchema) -> AgentSchema:
     {sql_query}"""
 
     response = llm_judge.invoke(prompt).model_dump()  # Get the structured output as a dictionary
-    state.is_safe = response['answer']
-    state.comments = response['comments']
 
-    return state
+    logger.info("Judge verdict: %s (%s)", response['answer'], response['comments'])
+
+    return {"is_safe": response['answer'], "comments": response['comments']}
 
 
 # Canceled SQL Query Node
-def canceled_sql(state: AgentSchema) -> AgentSchema:
+def canceled_sql(state: AgentSchema) -> dict:
 
     comments = state.comments
 
-    state.final_answer = f"The generated SQL query was deemed unsafe to execute. The reason provided by the judge is: {comments}. Therefore, the SQL query will not be executed."
-    state.messages = state.messages + [AIMessage(content=f"{state.final_answer}")]  # Append the final answer to the messages list  
+    final_answer = f"The generated SQL query was deemed unsafe to execute. The reason provided by the judge is: {comments}. Therefore, the SQL query will not be executed."
 
-    return state
+    return {
+        "final_answer": final_answer,
+        "messages": [AIMessage(content=f"{final_answer}")],  # Append the final answer to the messages list
+    }
 
 
 # Execute SQL Query Node
-def execute_sql(state: AgentSchema) -> AgentSchema:
+def execute_sql(state: AgentSchema) -> dict:
 
     sql_query = state.generated_sql_query
 
-    conn_details = {
-        "host": os.environ['host'],
-        "port": os.environ['port'],
-        "user": os.environ['user'],
-        "password": os.environ['password'],
-        "dbname": os.environ['database']
-    }
-
-    obj = DatabaseUtil(conn_details)
+    obj = DatabaseUtil(settings.db_config)
 
     execution_result = obj.execute_sql(sql_query)  # Execute the SQL query on the database
 
-    state.sql_query_execution_result = execution_result
+    logger.info("Query result: %s", execution_result)
 
-    return state
+    return {"sql_query_execution_result": execution_result}
 
 
 # Represent the final answer Node
-def represent_final_answer(state: AgentSchema) -> AgentSchema:
+def represent_final_answer(state: AgentSchema) -> dict:
 
     execution_result = state.sql_query_execution_result
     curated_question = state.curated_ques
@@ -158,10 +146,10 @@ def represent_final_answer(state: AgentSchema) -> AgentSchema:
 
     llm_response = llm.invoke(prompt).text  # Get the final answer from the LLM
 
-    state.final_answer = llm_response
-    state.messages = state.messages + [AIMessage(content=f"{llm_response}")]  # Append the final answer to the messages list
-
-    return state
+    return {
+        "final_answer": llm_response,
+        "messages": [AIMessage(content=f"{llm_response}")],  # Append the final answer to the messages list
+    }
 
 
 # ------------------------------------------- Graph Building -------------------------------------------
@@ -210,13 +198,8 @@ sql_agent_graph.add_edge("represent_final_answer", END)
 sql_analyst = sql_agent_graph.compile()
 
 if __name__ == "__main__":
-
-
-    # Optional
-    from IPython.display import display, Image
-    img = Image(sql_analyst.get_graph().draw_mermaid_png())
-    with open("sql_analyst_graph.png", "wb") as f:
-        f.write(img.data)
+    # Run with: uv run python -m agents.sql_analyst
+    setup_logging("INFO")
 
     input_schema = {
         "messages": [],
@@ -232,15 +215,7 @@ if __name__ == "__main__":
 
     # Execute the Graph
     sql_analyst_response = sql_analyst.invoke(input_schema)
-    print(sql_analyst_response['messages'])  # Print the final output of the graph execution
-    print("********************************")
-
-    print(sql_analyst_response['generated_sql_query'])  # Print the generated SQL query
-
-    print("********************************")
-
-    print(sql_analyst_response['sql_query_execution_result'])  # Print the result of executing the SQL query
-
-    print("********************************")
-
-    print(sql_analyst_response['prompt_query_context'])  # Print the prompt query context
+    logger.info("Messages: %s", sql_analyst_response['messages'])
+    logger.info("Generated SQL: %s", sql_analyst_response['generated_sql_query'])
+    logger.info("Execution result: %s", sql_analyst_response['sql_query_execution_result'])
+    logger.info("Prompt context: %s", sql_analyst_response['prompt_query_context'])

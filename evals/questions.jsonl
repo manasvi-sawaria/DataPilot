@@ -1,0 +1,10 @@
+{"id": "q01", "question": "How many rides were cancelled?", "gold_sql": "SELECT COUNT(*) FROM rides WHERE status = 'cancelled'"}
+{"id": "q02", "question": "How many drivers are there?", "gold_sql": "SELECT COUNT(*) FROM users WHERE user_type = 'driver'"}
+{"id": "q03", "question": "How many payments were made with PayPal?", "gold_sql": "SELECT COUNT(*) FROM payments WHERE payment_method = 'paypal'"}
+{"id": "q04", "question": "What is the average fare of completed rides?", "gold_sql": "SELECT ROUND(AVG(fare), 2) FROM rides WHERE status = 'completed'"}
+{"id": "q05", "question": "How many rides are there in each status?", "gold_sql": "SELECT status, COUNT(*) FROM rides GROUP BY status"}
+{"id": "q06", "question": "What is the total payment amount for each payment method?", "gold_sql": "SELECT payment_method, SUM(amount) FROM payments GROUP BY payment_method"}
+{"id": "q07", "question": "How many rides were taken by riders who live in Toronto?", "gold_sql": "SELECT COUNT(*) FROM rides r JOIN users u ON r.rider_id = u.user_id WHERE u.city = 'Toronto'"}
+{"id": "q08", "question": "What is the total amount paid by users from Ontario?", "gold_sql": "SELECT SUM(p.amount) FROM payments p JOIN users u ON p.user_id = u.user_id WHERE u.province = 'ON'"}
+{"id": "q09", "question": "How many rides were requested in January 2026?", "gold_sql": "SELECT COUNT(*) FROM rides WHERE requested_at >= '2026-01-01' AND requested_at < '2026-02-01'"}
+{"id": "q10", "question": "How many users signed up in 2025?", "gold_sql": "SELECT COUNT(*) FROM users WHERE signup_date >= '2025-01-01' AND signup_date < '2026-01-01'"}
