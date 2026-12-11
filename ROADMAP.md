@@ -8,9 +8,9 @@
 
 - [x] Setup: Postgres, data, Gemini (`utils/llm_pick.py`)
 - [x] Phase 0: crash/output bugs fixed, `main.py "question"` works, `LLM_THINKING=low`
-- [x] Phase 1: eval v1 (10 questions) = 40% → eval v2 (20 harder SQL + ETL questions) = 60%. See `notes/project_notes.md`
-- [ ] Phase 2: accuracy fixes (2.4 and 2.5 already done)
-- [ ] Phase 3: security (read-only DB user, SQL checker, sandbox), then the **final eval v2 run**
+- [x] Phase 1: eval set (20 SQL + ETL questions) = 60%. See `notes/project_notes.md`
+- [x] Phase 2: accuracy fixes
+- [x] Phase 3: security (read-only DB user, SQL checker, tests, safer ETL, Docker sandbox), final eval = 100%, unseen set = 97%
 - [ ] Phase 4: tracing (LangSmith)
 - [ ] Phase 5: API + UI + Docker
 - [ ] Phase 6: human-in-the-loop
@@ -41,26 +41,12 @@ git push
 
 ---
 
-## Phase 1: Small eval (10 questions) · ~30 min
+## Phase 1: Eval ✅ done
 
-**Why:** to show a real "before → after" on resume. 10 questions, run once now and once after Phase 3. That's ~80 Gemini calls in total.
-**Rule:** whatever number comes out is the number you report. If you skip this phase, don't put any accuracy number on your resume.
+**Why:** a real "before → after" number for the resume.
 
-**1.1** Ask AI:
-> Create evals/questions.jsonl with 10 questions about my rides database (see feed_db.py for tables), each with a gold_sql that answers it. Mix: 3 simple counts, 3 group-by, 2 joins, 2 date filters. Only questions with one definite answer.
-
-✔ Check: open the file. Run 3 of the gold SQLs in pgAdmin. The results should make sense.
-
-**1.2** Ask AI:
-> Create evals/run.py: for each question, run my agent, then run the gold SQL and the agent's SQL on the database and compare the results (round numbers to 2 decimals, ignore column names and row order). Print pass/fail per question and the total %. Save results to evals/results/<name>.json. Add --name and --limit options and wait 5 seconds between questions.
-
-✔ Check: `uv run python -m evals.run --limit 2 --name test` prints 2 pass/fail lines.
-
-**1.3** First run (on a good network):
-```powershell
-uv run python -m evals.run --name before
-```
-✔ Check: `evals/results/before.json` exists. Write the % in `notes/project_notes.md`.
+- `evals/v2/`: 20 medium/hard questions (14 SQL + 6 ETL). SQL is checked by comparing results with a gold SQL; ETL by checking the output file. First run: **60%** (`evals/v2/results/before.json`).
+- Run it: `uv run python -m evals.v2.run --name <name>`
 
 ---
 
@@ -205,7 +191,7 @@ LANGSMITH_PROJECT=ai-data-agent
 **Why:** risky queries (reading personal data like emails/phones) should wait for a human's OK before they run. HITL doesn't change accuracy, it only pauses.
 
 **6.1** Ask AI:
-> Add a rule-based risk check before execute_sql: risky if the SQL uses users.email or users.phone. Use LangGraph interrupt() with a MemorySaver checkpointer to pause risky queries. Add an env flag HITL_ENABLED (always off in evals/run.py).
+> Add a rule-based risk check before execute_sql: risky if the SQL uses users.email or users.phone. Use LangGraph interrupt() with a MemorySaver checkpointer to pause risky queries. Add an env flag HITL_ENABLED (always off in the eval scripts).
 
 **6.2** Ask AI:
 > In the API and Streamlit UI, when a query is paused, show the SQL and the reason with Approve and Reject buttons, and resume the graph with the choice.
@@ -228,7 +214,7 @@ LANGSMITH_PROJECT=ai-data-agent
 ## Phase 8: README · Haiku · ~30 min
 
 **8.1** Ask AI:
-> Rewrite README.md in simple words: what the project does, architecture diagram (mermaid), what I added on top of the tutorial (bug fixes, accuracy fixes, self-correction, security layers, sandbox, tracing, API/UI/Docker, HITL), how to run it, and the 3 eval results: evals/results/before.json (v1, 10 questions), evals/v2/results/before.json and evals/v2/results/after.json (v2, 20 questions). Use only numbers that are in those files.
+> Rewrite README.md in simple words: what the project does, architecture diagram (mermaid), what I added on top of the tutorial (bug fixes, accuracy fixes, self-correction, security layers, sandbox, tracing, API/UI/Docker, HITL), how to run it, and the 3 eval results: evals/v2/results/before.json (60%) and evals/v2/results/after.json (100%) on the 20-question set, and evals/holdout/results/run1.json (28/29 on unseen questions). Use only numbers that are in those files.
 
 ✔ Check: read the preview. Every number in it must come from your results files.
 
@@ -242,4 +228,4 @@ LANGSMITH_PROJECT=ai-data-agent
 - Fixed bugs in the base project (wrong schema context, results without column names, duplicated state) and added a self-correcting SQL retry loop.
 - Added layered safety: read-only database user, sqlglot SQL checks, an LLM judge, and a Docker sandbox for AI-written code.
 - Shipped it with FastAPI, Streamlit, Docker, LangSmith tracing and human approval for risky queries.
-- Built an eval harness (result-based SQL checks + ETL output-file checks). Accuracy on a 20-question SQL + ETL set: **60% → __%** (fill in from the final run).
+- Built an eval harness (result-based SQL checks + ETL output-file checks). Accuracy on a 20-question SQL + ETL set: **60% → 100%**, and **97% (28/29) on unseen questions**.

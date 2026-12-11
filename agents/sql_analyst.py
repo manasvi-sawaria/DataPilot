@@ -5,6 +5,7 @@ from config import settings, setup_logging
 from utils.llm_pick import pick_llm
 from utils.database import DatabaseUtil
 from guardrails.sql_guard import check
+from utils.history import format_history
 from Models.schema import AgentSchema, JudgeSchema
 from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.graph import StateGraph, START, END
@@ -33,6 +34,17 @@ Rules:
 - If the question is already clear, return it unchanged.
 
 User's question: {user_question}"""
+
+    history = format_history(state.history)
+    if history:
+        prompt += f"""
+
+The question may be a follow-up to the conversation below. If it depends on it (e.g. "and how many
+were completed?"), rewrite it as a full question that makes sense on its own, carrying over the
+subject and filters it refers to. If it is a new topic, ignore the conversation.
+
+Conversation:
+{history}"""
 
     response = llm.invoke(prompt).text
 

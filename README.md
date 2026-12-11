@@ -250,6 +250,9 @@ schema_info = db.schema_details("public")
 from agents.data_agent import data_agent
 from langchain_core.messages import HumanMessage
 
+# One thread_id is one conversation; reuse it to ask follow-up questions
+config = {"configurable": {"thread_id": "my-conversation"}}
+
 # Example: Extract data from API
 response = data_agent.invoke({
     "messages": [
@@ -260,7 +263,7 @@ response = data_agent.invoke({
         """)
     ],
     "route_response": ""
-})
+}, config)
 
 print(response)
 ```
@@ -275,7 +278,7 @@ response = data_agent.invoke({
         """)
     ],
     "route_response": ""
-})
+}, config)
 ```
 
 **ETL Example:**
@@ -289,7 +292,7 @@ response = data_agent.invoke({
         """)
     ],
     "route_response": ""
-})
+}, config)
 ```
 
 ### Running from Command Line

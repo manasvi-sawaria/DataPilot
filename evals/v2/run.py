@@ -11,6 +11,7 @@ import argparse
 import json
 import shutil
 import time
+import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -120,7 +121,8 @@ def check_etl(task, route):
 def ask_agent(question):
     from langchain_core.messages import HumanMessage
     from agents.data_agent import data_agent
-    return data_agent.invoke({"messages": [HumanMessage(content=question)]})
+    config = {"configurable": {"thread_id": str(uuid.uuid4())}}  # no memory between questions
+    return data_agent.invoke({"messages": [HumanMessage(content=question)]}, config)
 
 
 def pct(rows):

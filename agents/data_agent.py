@@ -4,6 +4,8 @@ from utils.llm_pick import pick_llm
 from Models.schema import RouterSchema, DataAgentSchema
 from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.graph import StateGraph, START, END
+from langgraph.checkpoint.memory import MemorySaver
+from utils.history import format_history
 from agents.etl_analyst import etl_analyst
 from agents.sql_analyst import sql_analyst
 
@@ -37,11 +39,20 @@ def router_node(state:DataAgentSchema):
     User's message: {message}
     """
 
+    # Without the conversation, a follow-up like "and how many were completed?" looks like small talk
+    history = format_history(state.messages[:-1])
+    if history:
+        prompt += f"""
+    Earlier conversation, to understand follow-up messages (classify only the user's message above):
+    {history}
+    """
+
     route_response = llm_router.invoke(prompt).answer
 
     logger.info("Routed to: %s", route_response)
 
-    return {"route_response": route_response}
+    # The checkpointer keeps state between turns, so clear the previous turn's SQL results
+    return {"route_response": route_response, "final_answer": "", "generated_sql": "", "rows": ""}
 
 
 def etl_node(state:DataAgentSchema):
@@ -62,6 +73,7 @@ def sql_node(state:DataAgentSchema):
     input_schema = {
         "messages": [],
         "user_question": message,
+        "history": state.messages[:-1],
         "curated_ques": "",
         "prompt_query_context": "",
         "generated_sql_query": "",
@@ -117,4 +129,5 @@ data_agent_graph.add_edge("sql_node", END)
 data_agent_graph.add_edge("etl_node", END)
 data_agent_graph.add_edge("other_node", END)
 
-data_agent = data_agent_graph.compile()
+# Short-term memory: each thread_id is one conversation, kept in RAM until the process exits
+data_agent = data_agent_graph.compile(checkpointer=MemorySaver())

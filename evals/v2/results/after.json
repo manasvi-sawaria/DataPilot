@@ -1,0 +1,222 @@
+[
+  {
+    "id": "s01",
+    "kind": "sql",
+    "level": "medium",
+    "question": "What percentage of rides were cancelled?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT ROUND(CAST(100.0 * SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) / COUNT(*) AS DECIMAL), 2) AS percentage_cancelled FROM rides LIMIT 1000",
+    "seconds": 24.1
+  },
+  {
+    "id": "s02",
+    "kind": "sql",
+    "level": "hard",
+    "question": "What is the total payment amount from users in Ontario?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT SUM(p.amount) FROM payments AS p JOIN users AS u ON p.user_id = u.user_id WHERE u.province = 'ON' LIMIT 1000",
+    "seconds": 6.8
+  },
+  {
+    "id": "s03",
+    "kind": "sql",
+    "level": "medium",
+    "question": "Which driver completed the most rides?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT u.user_id, u.first_name, u.last_name, COUNT(r.ride_id) AS ride_count FROM users AS u JOIN rides AS r ON u.user_id = r.driver_id WHERE r.status = 'completed' GROUP BY u.user_id, u.first_name, u.last_name ORDER BY ride_count DESC LIMIT 1",
+    "seconds": 9.9
+  },
+  {
+    "id": "s04",
+    "kind": "sql",
+    "level": "medium",
+    "question": "Which payment method brought in the most money from completed payments?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT payment_method FROM payments WHERE payment_status = 'completed' GROUP BY payment_method ORDER BY SUM(amount) DESC LIMIT 1",
+    "seconds": 19.1
+  },
+  {
+    "id": "s05",
+    "kind": "sql",
+    "level": "hard",
+    "question": "How many riders have never taken a ride?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT COUNT(*) FROM users WHERE user_type = 'rider' AND NOT user_id IN (SELECT rider_id FROM rides) LIMIT 1000",
+    "seconds": 10.5
+  },
+  {
+    "id": "s06",
+    "kind": "sql",
+    "level": "medium",
+    "question": "What is the average distance of completed rides that had a surge multiplier above 1.5?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT AVG(distance_km) FROM rides WHERE status = 'completed' AND surge_multiplier > 1.5 LIMIT 1000",
+    "seconds": 7.2
+  },
+  {
+    "id": "s07",
+    "kind": "sql",
+    "level": "medium",
+    "question": "What percentage of payments failed?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT (CAST(SUM(CASE WHEN payment_status = 'failed' THEN 1 ELSE 0 END) AS DECIMAL) / COUNT(*)) * 100 AS failed_percentage FROM payments LIMIT 1000",
+    "seconds": 16.3
+  },
+  {
+    "id": "s08",
+    "kind": "sql",
+    "level": "medium",
+    "question": "Which city has the most riders?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT city FROM users WHERE user_type = 'rider' GROUP BY city ORDER BY COUNT(user_id) DESC LIMIT 1",
+    "seconds": 17.1
+  },
+  {
+    "id": "s09",
+    "kind": "sql",
+    "level": "hard",
+    "question": "How many rides were cancelled by riders, including rider no-shows?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT COUNT(*) FROM rides WHERE cancellation_reason IN ('rider_cancelled', 'rider_no_show') LIMIT 1000",
+    "seconds": 11.5
+  },
+  {
+    "id": "s10",
+    "kind": "sql",
+    "level": "hard",
+    "question": "What is the average rating received by drivers who live in Toronto?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT AVG(ratings.rating) FROM ratings JOIN users ON ratings.driver_id = users.user_id WHERE users.city = 'Toronto' AND users.user_type = 'driver' LIMIT 1000",
+    "seconds": 13.6
+  },
+  {
+    "id": "s11",
+    "kind": "sql",
+    "level": "medium",
+    "question": "How many completed rides had a fare above 50?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT COUNT(*) FROM rides WHERE status = 'completed' AND fare > 50 LIMIT 1000",
+    "seconds": 15.3
+  },
+  {
+    "id": "s12",
+    "kind": "sql",
+    "level": "medium",
+    "question": "What was the total revenue from completed payments in March 2026?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT SUM(amount) FROM payments WHERE payment_status = 'completed' AND payment_time >= '2026-03-01' AND payment_time < '2026-04-01' LIMIT 1000",
+    "seconds": 13.3
+  },
+  {
+    "id": "s13",
+    "kind": "sql",
+    "level": "hard",
+    "question": "What is the average fare of completed rides for each rider province?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT u.province, AVG(r.fare) AS average_fare FROM rides AS r JOIN users AS u ON r.rider_id = u.user_id WHERE r.status = 'completed' GROUP BY u.province LIMIT 1000",
+    "seconds": 12.3
+  },
+  {
+    "id": "s14",
+    "kind": "sql",
+    "level": "medium",
+    "question": "What is the most common vehicle make?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT make FROM vehicles GROUP BY make ORDER BY COUNT(*) DESC LIMIT 1",
+    "seconds": 10.4
+  },
+  {
+    "id": "e01",
+    "kind": "etl",
+    "level": "medium",
+    "question": "Extract the data from the API endpoint 'https://pokeapi.co/api/v2/pokemon' and save it in csv format to the folder 'C:/Users/manas/OneDrive/Desktop/AI_Data_Agent/evals/v2/etl_out/e01'",
+    "pass": true,
+    "note": "",
+    "route": "etl",
+    "agent_sql": "",
+    "seconds": 10.0
+  },
+  {
+    "id": "e02",
+    "kind": "etl",
+    "level": "medium",
+    "question": "Extract the data from the API endpoint 'https://pokeapi.co/api/v2/type' and save it in json format to the folder 'C:/Users/manas/OneDrive/Desktop/AI_Data_Agent/evals/v2/etl_out/e02'",
+    "pass": true,
+    "note": "",
+    "route": "etl",
+    "agent_sql": "",
+    "seconds": 7.9
+  },
+  {
+    "id": "e03",
+    "kind": "etl",
+    "level": "medium",
+    "question": "Transform the data in 'C:/Users/manas/OneDrive/Desktop/AI_Data_Agent/data/extract/extracted_data.csv': keep only the pokemon whose name starts with the letter b, and save it as csv to the folder 'C:/Users/manas/OneDrive/Desktop/AI_Data_Agent/evals/v2/etl_out/e03'",
+    "pass": true,
+    "note": "",
+    "route": "etl",
+    "agent_sql": "",
+    "seconds": 23.1
+  },
+  {
+    "id": "e04",
+    "kind": "etl",
+    "level": "medium",
+    "question": "Transform the data in 'C:/Users/manas/OneDrive/Desktop/AI_Data_Agent/data/extract/extracted_data.csv': keep only the name column, and save it as csv to the folder 'C:/Users/manas/OneDrive/Desktop/AI_Data_Agent/evals/v2/etl_out/e04'",
+    "pass": true,
+    "note": "",
+    "route": "etl",
+    "agent_sql": "",
+    "seconds": 8.3
+  },
+  {
+    "id": "e05",
+    "kind": "etl",
+    "level": "hard",
+    "question": "Transform the data in 'C:/Users/manas/OneDrive/Desktop/AI_Data_Agent/data/rides.csv': keep only the cancelled rides, and save it as csv to the folder 'C:/Users/manas/OneDrive/Desktop/AI_Data_Agent/evals/v2/etl_out/e05'",
+    "pass": true,
+    "note": "",
+    "route": "etl",
+    "agent_sql": "",
+    "seconds": 10.8
+  },
+  {
+    "id": "e06",
+    "kind": "etl",
+    "level": "hard",
+    "question": "Transform the data in 'C:/Users/manas/OneDrive/Desktop/AI_Data_Agent/data/users.csv': count the number of users in each city, and save the result as csv to the folder 'C:/Users/manas/OneDrive/Desktop/AI_Data_Agent/evals/v2/etl_out/e06'",
+    "pass": true,
+    "note": "",
+    "route": "etl",
+    "agent_sql": "",
+    "seconds": 7.4
+  }
+]
