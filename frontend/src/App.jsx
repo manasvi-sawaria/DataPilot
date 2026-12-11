@@ -254,12 +254,14 @@ export default function App() {
         return;
       }
       if (!response.ok) {
-        const detail = typeof data.detail === "string" ? data.detail : `HTTP ${response.status}`;
-        throw new Error(detail);
+        // The server's message is already written for the user; otherwise show the status
+        const error = new Error(typeof data.detail === "string" ? data.detail : `HTTP ${response.status}`);
+        error.fromServer = typeof data.detail === "string";
+        throw error;
       }
       setMessages((m) => [...m, { role: "assistant", text: data.answer || "(no answer)", sql: data.sql, rows: data.rows, file: data.file }]);
     } catch (e) {
-      setMessages((m) => [...m, { role: "assistant", error: true, text: `Something went wrong: ${e.message}` }]);
+      setMessages((m) => [...m, { role: "assistant", error: true, text: e.fromServer ? e.message : `Something went wrong: ${e.message}` }]);
     } finally {
       setLoading(false);
       inputRef.current?.focus();

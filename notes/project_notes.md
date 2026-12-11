@@ -40,6 +40,10 @@
 | 5.1–5.2 | FastAPI backend (`api/main.py`: `POST /query`, `GET /health`, CORS only for the UI) + React chat UI (`frontend/`, Vite): answer, collapsible SQL, result table, one `thread_id` per browser tab | Use it from a browser; any app can call the API, the UI is just one client. Limits: memory lives in the API process (lost on restart), one slow question ties up a worker |
 | Download | ETL files can be downloaded from the website: the agent returns the saved file's path, `GET /files?path=...` sends it as a download, and the UI shows a "Download" button | Website users can't see the server's folders, so the API hands them the file. Only csv/json/parquet inside `data/` are allowed, so tricks like `../.env` (path traversal) can't reach the API keys. Tested: `../.env`, `data/../.env`, absolute paths all blocked |
 | 4.1 | LangSmith tracing (only `.env` settings, no code) | See every step, its time and tokens. Example: ~15 s per question, and `generate_sql` is the slowest step (~4.8 s, ~3.2K tokens, because the schema text is large) |
+| UI + order | (Friend's branch, merged) Minimal React UI, answer markdown rendered without raw HTML, scroll fix. SQL prompt: always ORDER BY for multi-row results, and the answer keeps the table's order | Text and table showed the same numbers in different orders. Now the database decides the order and the LLM only copies it. Added after the evals, so 60/100/97 were measured on the earlier prompt |
+| Deploy 1 | Code for a live demo: `ETL_ENABLED`, `ACCESS_CODE`, `BLOCK_PII`, `DB_SSLMODE`, FastAPI serves the React build, root `Dockerfile` (uv 0.9.18 pinned, 1 worker, non-root) | Same code locally and live, only settings differ (feature flags). ETL also turns off by itself if Docker is missing, and never falls back to `exec()`. Downloads are off without ETL, otherwise the raw `users.csv` could leak emails |
+| Deploy 2 | Neon Postgres (Singapore): tables loaded with `feed_db.py`, `agent_ro` created (read-only, 5 s timeout), connection pooling off | The live server can't reach the laptop's database. Pooling off so the read-only session settings always apply |
+| Deploy 3 | Render web service (Docker, free, Singapore), env vars for Neon, `agent_ro`, Gemini key, access code, `BLOCK_PII=true`, `ETL_ENABLED=false` | Push to `main` redeploys automatically. Checked from outside: `/health` ok, ETL off, code required, `/query` without code → 401. Live tests: cancelled → 1,925; follow-up "and completed?" → 16,073 (memory works); emails → blocked; ETL → "ETL is disabled". Issues fixed on the way: invalid Gemini key; `LLM_MODEL_MEDIUM`/`LLM_MODEL_HIGH` had to be set to Flash-Lite (defaults are Flash, ~20 requests/day); `AGENT_DB_PASSWORD` didn't match Neon (found via Render logs: "password authentication failed") |
 
 ## 1. Wrong answer even though the SQL was right (B9 + B16) · Phase 2 fix
 
@@ -125,7 +129,8 @@ Saved in `evals/holdout/` (`questions.jsonl`, `results/run1.json`). Run: `uv run
 - **Checker:** normalize dates and months before comparing (the one unseen miss, `2025-08` vs `8`)
 - **ETL follow-ups:** "now save that as json" (the ETL agent only sees the latest message today)
 - **Persistent memory:** store conversations in Postgres instead of RAM, so they survive restarts
-- **Deploy:** SQL-only demo with Neon Postgres + password protection
+- **Full deploy with ETL:** a VM (e.g. Oracle Cloud free) where Docker can run, so the sandbox works online too
+- **Persistent memory in Neon** (LangGraph Postgres checkpointer), so a conversation survives Render's sleep and restarts
 - **Bigger unseen test set** (50+ questions) for a more reliable score
 - **MCP server** (FastMCP, ~30 lines): expose the agent as a tool so AI apps like MCP clients or Cursor can ask the database questions. Skipped because the FastAPI API already exposes the agent, and a demo needs an MCP client set up. Same PII concern as HITL applies.
   - Interview answer: "The agent is already exposed through FastAPI. The next step is an MCP server, so AI clients like MCP clients can use it as a tool."
@@ -137,5 +142,10 @@ Saved in `evals/holdout/` (`questions.jsonl`, `results/run1.json`). Run: `uv run
 - **3 evals shown:** 60% before → 100% after → 97% on unseen questions
 - **No changes after the unseen run**, so it stays a fair test
 - **React + FastAPI for the UI** (instead of Streamlit): more work, but a real API that other apps can use, and a proper full-stack setup.
-- **Not deployed (local + demo video in the README instead):** deploying needs (1) the Postgres database moved online (e.g. Neon), (2) ETL turned off, because free hosting like Streamlit Cloud can't run the Docker sandbox, and (3) a password, so strangers can't use up the Gemini quota. That's ~2 hours, so the README came first. Possible next step: an SQL-only deployed demo.
-  - Interview answer: "It runs locally and there's a demo video in the README. Deploying needs an online database and protection against API-key misuse on a public link. That's the next step."
+- **Deployed on Render + Neon, SQL-only:**
+  - **Render** over Hugging Face: deploys on every `git push`, fewer steps. Measured memory ~200 MB with the agent loaded, so the 512 MB free plan fits. Downside: sleeps after 15 min, first request ~1 min (UI says "Waking up the server"). No keep-alive ping tricks.
+  - **Neon** over Supabase/Render Postgres: wakes by itself in ~1 s, never pauses or expires, no card.
+  - **ETL off live:** Render can't run Docker inside its container, so the sandbox can't run. Turned ETL off instead of bringing back `exec()`. Cut the feature, not the safety.
+  - **Access code + PII block:** strangers can't use up the Gemini quota, and emails/phones can't be read.
+  - **Short-term memory** works live, but is lost when the server sleeps or restarts.
+  - Interview answer: "It's live on Render with Neon Postgres, SQL-only. ETL runs AI-written code, so it only runs in a Docker sandbox; Render can't run Docker inside a container, so a feature flag turns ETL off there, and it never falls back to exec(). The full version runs locally, shown in the demo video."

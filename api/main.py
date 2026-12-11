@@ -75,9 +75,10 @@ def query(body: QueryRequest, request: Request) -> QueryResponse:
             {"messages": [HumanMessage(content=body.question)]},
             {"configurable": {"thread_id": body.thread_id}},
         )
-    except Exception as e:  # e.g. a model rate limit
-        logger.exception("Agent failed")
-        raise HTTPException(status_code=502, detail=f"The agent failed: {e}")
+    except Exception:  # e.g. a model rate limit
+        # Full error and traceback in the server log only: it can hold SQL, paths or provider details
+        logger.exception("Agent failed (thread %s)", body.thread_id)
+        raise HTTPException(status_code=502, detail="Something went wrong. Please try again in a minute.")
 
     return QueryResponse(
         answer=result.get("final_answer") or "",
