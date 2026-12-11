@@ -1,0 +1,222 @@
+[
+  {
+    "id": "s01",
+    "kind": "sql",
+    "level": "medium",
+    "question": "What percentage of rides were cancelled?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT (COUNT(CASE WHEN status = 'cancelled' THEN 1 END) * 100.0) / COUNT(*) AS cancellation_percentage FROM rides;",
+    "seconds": 34.0
+  },
+  {
+    "id": "s02",
+    "kind": "sql",
+    "level": "hard",
+    "question": "What is the total payment amount from users in Ontario?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT sum(t1.amount) FROM payments AS t1 INNER JOIN users AS t2 ON t1.user_id = t2.user_id WHERE t2.province = 'ON'",
+    "seconds": 8.8
+  },
+  {
+    "id": "s03",
+    "kind": "sql",
+    "level": "medium",
+    "question": "Which driver completed the most rides?",
+    "pass": false,
+    "note": "expected 1 rows [(3156,)], got 10 rows [(3156, 16), (4143, 15)]",
+    "route": "sql",
+    "agent_sql": "SELECT driver_id, COUNT(*) AS completed_rides_count FROM rides WHERE status = 'completed' GROUP BY driver_id ORDER BY completed_rides_count DESC LIMIT 10;",
+    "seconds": 16.0
+  },
+  {
+    "id": "s04",
+    "kind": "sql",
+    "level": "medium",
+    "question": "Which payment method brought in the most money from completed payments?",
+    "pass": false,
+    "note": "SQL error: syntax error at or near \"=\"",
+    "route": "sql",
+    "agent_sql": "SELECT payment_method, SUM(amount) AS total_revenue\nFROM paymentsWHERE payment_status = 'completed'\nGROUP BY payment_method\nORDER BY total_revenue DESC\nLIMIT 10;",
+    "seconds": 15.0
+  },
+  {
+    "id": "s05",
+    "kind": "sql",
+    "level": "hard",
+    "question": "How many riders have never taken a ride?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT COUNT(*) FROM users u WHERE u.user_type = 'rider' AND NOT EXISTS (SELECT 1 FROM rides r WHERE r.rider_id = u.user_id);",
+    "seconds": 8.5
+  },
+  {
+    "id": "s06",
+    "kind": "sql",
+    "level": "medium",
+    "question": "What is the average distance of completed rides that had a surge multiplier above 1.5?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT AVG(distance_km) AS avg_distance\nFROM rides\nWHERE status = 'completed' AND surge_multiplier > 1.5;",
+    "seconds": 24.9
+  },
+  {
+    "id": "s07",
+    "kind": "sql",
+    "level": "medium",
+    "question": "What percentage of payments failed?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT \n    ROUND(100.0 * COUNT(CASE WHEN payment_status = 'failed' THEN 1 END) / COUNT(*), 2) AS percentage_failed \nFROM payments;",
+    "seconds": 10.3
+  },
+  {
+    "id": "s08",
+    "kind": "sql",
+    "level": "medium",
+    "question": "Which city has the most riders?",
+    "pass": false,
+    "note": "expected 1 rows [('Montreal',)], got 8 rows [('Montreal', 930), ('Ottawa', 905)]",
+    "route": "sql",
+    "agent_sql": "SELECT city, COUNT(*) AS rider_count\nFROM users\nWHERE user_type = 'rider'\nGROUP BY city\nORDER BY rider_count DESC\nLIMIT 10;",
+    "seconds": 9.1
+  },
+  {
+    "id": "s09",
+    "kind": "sql",
+    "level": "hard",
+    "question": "How many rides were cancelled by riders, including rider no-shows?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT count(*) FROM rides WHERE status = 'cancelled' AND (cancellation_reason ILIKE '%rider%' OR cancellation_reason ILIKE '%no_show%' OR cancellation_reason ILIKE '%no-show%')",
+    "seconds": 10.6
+  },
+  {
+    "id": "s10",
+    "kind": "sql",
+    "level": "hard",
+    "question": "What is the average rating received by drivers who live in Toronto?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT AVG(r.rating) AS average_rating\nFROM ratings r\nJOIN users u ON r.driver_id = u.user_id\nWHERE u.city = 'Toronto';",
+    "seconds": 16.5
+  },
+  {
+    "id": "s11",
+    "kind": "sql",
+    "level": "medium",
+    "question": "How many completed rides had a fare above 50?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT count(*) FROM rides WHERE status = 'completed' AND fare > 50;",
+    "seconds": 6.3
+  },
+  {
+    "id": "s12",
+    "kind": "sql",
+    "level": "medium",
+    "question": "What was the total revenue from completed payments in March 2026?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT SUM(amount) AS total_revenue FROM payments WHERE payment_status = 'completed' AND payment_time >= '2026-03-01 00:00:00' AND payment_time < '2026-04-01 00:00:00';",
+    "seconds": 9.1
+  },
+  {
+    "id": "s13",
+    "kind": "sql",
+    "level": "hard",
+    "question": "What is the average fare of completed rides for each rider province?",
+    "pass": true,
+    "note": "",
+    "route": "sql",
+    "agent_sql": "SELECT u.province, AVG(r.fare) AS average_fare\nFROM rides r\nJOIN users u ON r.rider_id = u.user_id\nWHERE r.status = 'completed'\nGROUP BY u.province\nLIMIT 10;",
+    "seconds": 45.3
+  },
+  {
+    "id": "s14",
+    "kind": "sql",
+    "level": "medium",
+    "question": "What is the most common vehicle make?",
+    "pass": false,
+    "note": "expected 1 rows [('Ford',)], got 6 rows [('Ford', 526), ('Nissan', 520)]",
+    "route": "sql",
+    "agent_sql": "SELECT make, COUNT(*) AS vehicle_count\nFROM vehicles\nGROUP BY make\nORDER BY vehicle_count DESC\nLIMIT 10;",
+    "seconds": 8.0
+  },
+  {
+    "id": "e01",
+    "kind": "etl",
+    "level": "medium",
+    "question": "Extract the data from the API endpoint 'https://pokeapi.co/api/v2/pokemon' and save it in csv format to the folder 'C:/Users/manas/AppData/Local/Temp/eval/s/637799659918/scratchpad/eval2/etl_out/e01'",
+    "pass": true,
+    "note": "",
+    "route": "etl",
+    "agent_sql": "",
+    "seconds": 8.0
+  },
+  {
+    "id": "e02",
+    "kind": "etl",
+    "level": "medium",
+    "question": "Extract the data from the API endpoint 'https://pokeapi.co/api/v2/type' and save it in json format to the folder 'C:/Users/manas/AppData/Local/Temp/eval/s/637799659918/scratchpad/eval2/etl_out/e02'",
+    "pass": true,
+    "note": "",
+    "route": "etl",
+    "agent_sql": "",
+    "seconds": 14.8
+  },
+  {
+    "id": "e03",
+    "kind": "etl",
+    "level": "medium",
+    "question": "Transform the data in 'C:/Users/manas/OneDrive/Desktop/AI_Data_Agent/data/extract/extracted_data.csv': keep only the pokemon whose name starts with the letter b, and save it as csv to the folder 'C:/Users/manas/AppData/Local/Temp/eval/s/637799659918/scratchpad/eval2/etl_out/e03'",
+    "pass": false,
+    "note": "no .csv file created in the output folder",
+    "route": "etl",
+    "agent_sql": "",
+    "seconds": 18.0
+  },
+  {
+    "id": "e04",
+    "kind": "etl",
+    "level": "medium",
+    "question": "Transform the data in 'C:/Users/manas/OneDrive/Desktop/AI_Data_Agent/data/extract/extracted_data.csv': keep only the name column, and save it as csv to the folder 'C:/Users/manas/AppData/Local/Temp/eval/s/637799659918/scratchpad/eval2/etl_out/e04'",
+    "pass": false,
+    "note": "no .csv file created in the output folder",
+    "route": "etl",
+    "agent_sql": "",
+    "seconds": 4.9
+  },
+  {
+    "id": "e05",
+    "kind": "etl",
+    "level": "hard",
+    "question": "Transform the data in 'C:/Users/manas/OneDrive/Desktop/AI_Data_Agent/data/rides.csv': keep only the cancelled rides, and save it as csv to the folder 'C:/Users/manas/AppData/Local/Temp/eval/s/637799659918/scratchpad/eval2/etl_out/e05'",
+    "pass": false,
+    "note": "no .csv file created in the output folder",
+    "route": "etl",
+    "agent_sql": "",
+    "seconds": 14.1
+  },
+  {
+    "id": "e06",
+    "kind": "etl",
+    "level": "hard",
+    "question": "Transform the data in 'C:/Users/manas/OneDrive/Desktop/AI_Data_Agent/data/users.csv': count the number of users in each city, and save the result as csv to the folder 'C:/Users/manas/AppData/Local/Temp/eval/s/637799659918/scratchpad/eval2/etl_out/e06'",
+    "pass": false,
+    "note": "no .csv file created in the output folder",
+    "route": "etl",
+    "agent_sql": "",
+    "seconds": 14.3
+  }
+]

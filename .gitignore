@@ -13,3 +13,4 @@ wheels/
 # Editor settings and generated files
 .vscode/
 *_graph.png
+evals/v2/etl_out/

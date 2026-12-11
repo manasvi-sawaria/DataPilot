@@ -8,9 +8,9 @@
 
 - [x] Setup: Postgres, data, Gemini (`utils/llm_pick.py`)
 - [x] Phase 0: crash/output bugs fixed, `main.py "question"` works, `LLM_THINKING=low`
-- [ ] Phase 1: small eval (10 questions), first run
-- [ ] Phase 2: accuracy fixes
-- [ ] Phase 3: security (read-only DB user, SQL checker, sandbox), then the eval's second run
+- [x] Phase 1: eval v1 (10 questions) = 40% → eval v2 (20 harder SQL + ETL questions) = 60%. See `notes/project_notes.md`
+- [ ] Phase 2: accuracy fixes (2.4 and 2.5 already done)
+- [ ] Phase 3: security (read-only DB user, SQL checker, sandbox), then the **final eval v2 run**
 - [ ] Phase 4: tracing (LangSmith)
 - [ ] Phase 5: API + UI + Docker
 - [ ] Phase 6: human-in-the-loop
@@ -83,12 +83,22 @@ uv run python -m evals.run --name before
 
 ✔ Check: `uv run python main.py "How many rides were cancelled?"` → says **1,925**.
 
-**2.4 Clean SQL (B4)** Ask AI:
+**2.3b Answer exactly what's asked** Ask AI:
+> In the SQL generation prompt in agents/sql_analyst.py, replace "always limit to 10 rows" with: return only the columns and rows the question asks for; for "which/what is the most/highest/top" questions return one row (LIMIT 1); use LIMIT 10 only for open lists.
+
+✔ Check: `uv run python main.py "Which city has the most riders?" -v`. The SQL has `LIMIT 1` and the answer is **Montreal**.
+
+**2.3c ETL saves inside the folder** Ask AI:
+> In agents/etl_analyst.py transform_load_tool, change the pandas prompt so the code saves a file with the right extension (e.g. transformed_data.csv) inside output_folder, creating the folder if needed, never a file named after the folder.
+
+✔ Check: `uv run python main.py "Transform data/rides.csv: keep only the cancelled rides and save it as csv to data/transform"`. `data/transform` has a `.csv` file with 1925 rows.
+
+**2.4 Clean SQL (B4)** ✅ done. Ask AI:
 > Strip ``` code fences from the generated SQL before it's judged and executed.
 
 ✔ Check: `uv run python main.py "Average fare by rider city" -v`. The SQL in the log has no ``` marks.
 
-**2.5 Replace the curate step (B9)** Ask AI:
+**2.5 Replace the curate step (B9)** ✅ done. Ask AI:
 > Replace curate_ques's prompt with one that only rewrites the question to be explicit, keeps its meaning, adds no new metrics and returns one sentence.
 
 ✔ Check: with `-v`, the "Curated question" log is one short sentence, not an essay.
@@ -140,11 +150,11 @@ Add to `.env`: `AGENT_DB_USER=agent_ro` and `AGENT_DB_PASSWORD=pick-a-password`
 
 ✔ Check: ask for a transform (e.g. "filter data/extract/extracted_data.csv to the first 5 rows and save to data/transform"). The file appears in `data/transform`.
 
-**3.7 Second eval run** (on a good network):
+**3.7 Final eval run (eval v2 again)** on a good network:
 ```powershell
-uv run python -m evals.run --name after
+uv run python -m evals.v2.run --name after
 ```
-✔ Check: `evals/results/after.json` exists. Write the % next to the "before" one in `notes/project_notes.md`.
+✔ Check: `evals/v2/results/after.json` exists. Fill in eval #3 in the table at the top of `notes/project_notes.md`. **No more eval runs after this one.**
 
 ---
 
@@ -218,7 +228,7 @@ LANGSMITH_PROJECT=ai-data-agent
 ## Phase 8: README · Haiku · ~30 min
 
 **8.1** Ask AI:
-> Rewrite README.md in simple words: what the project does, architecture diagram (mermaid), what I added on top of the tutorial (bug fixes, accuracy fixes, self-correction, security layers, sandbox, tracing, API/UI/Docker, HITL), how to run it, and the eval results from evals/results/before.json and after.json (only numbers that are in those files).
+> Rewrite README.md in simple words: what the project does, architecture diagram (mermaid), what I added on top of the tutorial (bug fixes, accuracy fixes, self-correction, security layers, sandbox, tracing, API/UI/Docker, HITL), how to run it, and the 3 eval results: evals/results/before.json (v1, 10 questions), evals/v2/results/before.json and evals/v2/results/after.json (v2, 20 questions). Use only numbers that are in those files.
 
 ✔ Check: read the preview. Every number in it must come from your results files.
 
@@ -232,4 +242,4 @@ LANGSMITH_PROJECT=ai-data-agent
 - Fixed bugs in the base project (wrong schema context, results without column names, duplicated state) and added a self-correcting SQL retry loop.
 - Added layered safety: read-only database user, sqlglot SQL checks, an LLM judge, and a Docker sandbox for AI-written code.
 - Shipped it with FastAPI, Streamlit, Docker, LangSmith tracing and human approval for risky queries.
-- *(Only if you did Phase 1)* Measured SQL accuracy on a 10-question eval set: **before% → after%**.
+- Built an eval harness (result-based SQL checks + ETL output-file checks). Accuracy on a 20-question SQL + ETL set: **60% → __%** (fill in from the final run).

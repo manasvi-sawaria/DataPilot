@@ -63,8 +63,9 @@ class DatabaseUtil:
         return schema_info_context
 
     def execute_sql(self, query):
+        connection = self.connection
+        cursor = None
         try:
-            connection = self.connection
             cursor = connection.cursor()
             cursor.execute(query)
             result = cursor.fetchall()
@@ -72,7 +73,7 @@ class DatabaseUtil:
             return str(result)
         except Exception as e:
             logger.error("Error executing query: %s", e)
-            return None
+            return f"Error executing query: {e}"
         finally:
             if cursor:
                 cursor.close()

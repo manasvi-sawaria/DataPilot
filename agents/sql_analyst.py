@@ -1,4 +1,5 @@
 import logging
+import re
 
 from config import settings, setup_logging
 from utils.llm_pick import pick_llm
@@ -20,7 +21,17 @@ def curate_ques(state: AgentSchema) -> dict:
 
     llm = pick_llm("low")  # Pick the appropriate LLM based on the level of the question
 
-    response = llm.invoke(f"Curate the following question: {user_question}").text
+    prompt = f"""Rewrite the user's question so that it is clear.
+Rules:
+- Keep its exact meaning.
+- Never add filters, columns or sorting that the question does not ask for.
+- Do not answer the question or explain anything.
+- Return only the rewritten question, as one sentence.
+- If the question is already clear, return it unchanged.
+
+User's question: {user_question}"""
+
+    response = llm.invoke(prompt).text
 
     logger.info("Curated question: %s", response)
 
@@ -68,6 +79,10 @@ def generate_sql(state: AgentSchema) -> dict:
     llm = pick_llm("medium")  # Pick the appropriate LLM based on the level of the question
 
     generated_sql_query = llm.invoke(prompt).text  # Generate the SQL query using the LLM
+
+    # Remove Markdown code fences and a leading "sql" tag, so the judge and the database get plain SQL
+    generated_sql_query = re.sub(r"^```|```$", "", generated_sql_query.strip()).strip()
+    generated_sql_query = re.sub(r"^sql\b", "", generated_sql_query, flags=re.IGNORECASE).strip()
 
     logger.info("Generated SQL: %s", generated_sql_query)
 
