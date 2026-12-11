@@ -1,4 +1,5 @@
 import logging
+import os
 
 from config import setup_logging
 from utils.llm_pick import pick_llm
@@ -54,6 +55,10 @@ def transform_load_tool(input_file_path:str,output_folder:str,output_format:str,
 
     llm = pick_llm("high")
 
+    # Build the file path here, so the LLM can't save a file named after the folder
+    extension = output_format.lower().lstrip(".")
+    output_path = os.path.join(output_folder, f"transformed_data.{extension}").replace("\\", "/")
+
     prompt = f"""
             You are a Python Data Analyst who uses Pandas to analyze data. 
             You need to provide only the Pandas Code that will help to perform the right ETL operations on the data stored in the file : {input_file_path}
@@ -63,7 +68,11 @@ def transform_load_tool(input_file_path:str,output_folder:str,output_format:str,
             Don't write anything else than Pandas Code. \n
             
             Create the Pandas Dataframe from the data stored in the file : {input_file_path} and then 
-            write the code to transform and save the data at {output_folder}.
+            write the code to transform the data and save it as a {extension} file.
+            Save it to exactly this file path: {output_path}
+            Before saving, create the folder if needed: os.makedirs({output_folder!r}, exist_ok=True)
+            Never save to {output_folder!r} itself: it is a folder, not a file name.
+            Include every import the code needs (e.g. import os, import pandas as pd).
             Here's the user's question: {user_question}\n
             Here's the context of the data you will be analyzing: {top_3_rows}\n
 
@@ -75,9 +84,20 @@ def transform_load_tool(input_file_path:str,output_folder:str,output_format:str,
     pandas_code = response.strip().strip('```').strip().lstrip('python').strip()
 
     # Execute the Pandas code
+    modified_before = os.path.getmtime(output_path) if os.path.isfile(output_path) else None
     results = etl_tools.execute_code(pandas_code)
 
-    return f"The data is transformed and saved at {output_folder} in {output_format} format. \n\n Pandas Code Executed: \n {pandas_code} \n\n Execution Result: \n {results}"
+    # Code can run without errors and still not write the file, so check the file itself too
+    error = None
+    if results != "Code executed successfully.":
+        error = results
+    elif not os.path.isfile(output_path) or os.path.getmtime(output_path) == modified_before:
+        error = f"The code ran but did not write {output_path}"
+
+    if error:
+        return f"TRANSFORM FAILED: {error} \n\n The data was NOT saved successfully. \n\n Pandas Code Attempted: \n {pandas_code}"
+
+    return f"The data is transformed and saved at {output_path} in {output_format} format. \n\n Pandas Code Executed: \n {pandas_code}"
 
 
 # Toolkit 

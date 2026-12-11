@@ -10,6 +10,8 @@ from langgraph.graph import StateGraph, START, END
 
 logger = logging.getLogger(__name__)
 
+MAX_SQL_RETRIES = 2  # so at most 3 queries per question
+
 
 # -------------------------------------- AI Agent Code--------------------------------------
 # Every node returns only the fields it changed. LangGraph merges them into the state
@@ -56,7 +58,9 @@ def prompt_query_context(state: AgentSchema) -> dict:
     with the user's original query and the schema details of the database, including
     table names, column names, data types, and sample data for each table so that 
     you can understand the structure of the database and generate an accurate SQL query.
-    Unless user explicitly asks for specific number of rows, always limit the output to 10 rows.
+    Return only the columns and rows the question asks for.
+    For "which/what is the most/highest/top" questions, return one row (LIMIT 1).
+    Use LIMIT 10 only for open lists. If the user asks for a specific number of rows, use that number.
     Note - Just generate the SQL query without any explanation or additional text because
     this query will be executed directly on the database. So, the output should be SQL
     ready to be executed without any modifications.  
@@ -75,6 +79,19 @@ def prompt_query_context(state: AgentSchema) -> dict:
 def generate_sql(state: AgentSchema) -> dict:
 
     prompt = state.prompt_query_context
+    attempt = state.sql_attempts + 1
+
+    # On a retry, show the model what it tried and why it failed
+    if state.execution_error:
+        prompt = f"""{prompt}
+    Your previous SQL query failed. Fix it and return only the corrected SQL query.
+
+    Previous SQL query:
+    {state.generated_sql_query}
+
+    Error:
+    {state.execution_error}
+    """
 
     llm = pick_llm("medium")  # Pick the appropriate LLM based on the level of the question
 
@@ -84,9 +101,9 @@ def generate_sql(state: AgentSchema) -> dict:
     generated_sql_query = re.sub(r"^```|```$", "", generated_sql_query.strip()).strip()
     generated_sql_query = re.sub(r"^sql\b", "", generated_sql_query, flags=re.IGNORECASE).strip()
 
-    logger.info("Generated SQL: %s", generated_sql_query)
+    logger.info("Generated SQL (attempt %d of %d): %s", attempt, MAX_SQL_RETRIES + 1, generated_sql_query)
 
-    return {"generated_sql_query": generated_sql_query}
+    return {"generated_sql_query": generated_sql_query, "sql_attempts": attempt}
 
 
 # Is safe Node
@@ -136,9 +153,18 @@ def execute_sql(state: AgentSchema) -> dict:
 
     execution_result = obj.execute_sql(sql_query)  # Execute the SQL query on the database
 
-    logger.info("Query result: %s", execution_result)
+    # DatabaseUtil reports failures as text; successful results are always a list
+    failed = execution_result.startswith("Error executing query:")
 
-    return {"sql_query_execution_result": execution_result}
+    if failed:
+        logger.warning("Attempt %d failed: %s", state.sql_attempts, execution_result)
+    else:
+        logger.info("Attempt %d succeeded. Query result: %s", state.sql_attempts, execution_result)
+
+    return {
+        "sql_query_execution_result": execution_result,
+        "execution_error": execution_result if failed else "",
+    }
 
 
 # Represent the final answer Node
@@ -206,7 +232,19 @@ sql_agent_graph.add_conditional_edges("is_safe_sql", is_safe_sql_edge,
 # sql_agent_graph.add_edge("is_safe_sql", "canceled_sql")
 
 sql_agent_graph.add_edge("canceled_sql", END)
-sql_agent_graph.add_edge("execute_sql", "represent_final_answer")
+
+# After running the query: retry a failed one, otherwise (or once out of retries) answer
+def after_execution_edge(state: AgentSchema) -> str:
+    if state.execution_error and state.sql_attempts <= MAX_SQL_RETRIES:
+        return "generate_sql"  # the new query goes through is_safe_sql again
+
+    return "represent_final_answer"
+
+sql_agent_graph.add_conditional_edges("execute_sql", after_execution_edge,
+                                      {
+                                          "generate_sql": "generate_sql",
+                                          "represent_final_answer": "represent_final_answer"
+                                      })
 sql_agent_graph.add_edge("represent_final_answer", END)
 
 # Compile the Graph

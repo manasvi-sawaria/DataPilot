@@ -8,6 +8,22 @@
 | 2 | Eval v2: 20 medium/hard questions (14 SQL + 6 ETL) | After fixing B3, B4, B9 | **12/20 = 60%** |
 | 3 | Eval v2 again | After Phases 2 and 3 | **__/20** (to do) |
 
+## What we did, step by step (short)
+
+| Step | What | Why |
+|---|---|---|
+| Setup | Postgres + data, switched AI to Gemini (only `utils/llm_pick.py` changed) | No paid API keys. Every agent gets its model from `pick_llm()` |
+| Phase 0 | Removed crash-on-import code, duplicate messages, messy output; added "other" route, `config.py`, `main.py "question"` | App must run cleanly before we can measure it |
+| Phase 1 | Built evals: v1 (10 questions) = 40%, v2 (20 harder SQL + ETL) = 60% | A real "before" number to show improvement |
+| 2.4 | Strip ``` marks from generated SQL; return error text instead of `None` | 4 of 6 v1 failures were these crashes |
+| 2.5 | Rewrite step only clarifies the question, never adds filters/columns | It was adding things like `payment_status = 'completed'` |
+| 2.1 | Columns listed in real order in the schema text | Column names didn't line up with sample values, which confused the AI |
+| 2.2 | Schema text now has foreign keys + real category values (`'cancelled'`, `'ON'`), built once (cached) | Right joins, right spelling, faster |
+| 2.3 | Results go to the final-answer step with column names | Without names it called 20,000 the cancelled count |
+| 2.3b | SQL prompt: return only what's asked; "which … most" uses `LIMIT 1` | It returned a top-10 list instead of one answer (3 v2 failures) |
+| 2.6 | Self-correction: if the SQL errors, the AI gets the error + its SQL and retries (max 2), judged again each time | Small mistakes like `paymentsWHERE` failed the whole question. (Only database errors trigger a retry, not wrong-but-valid SQL) |
+| 2.3c | ETL prompt saves `transformed_data.csv` inside the folder; tool reports failure clearly when the code errors | Files were saved with the folder's name (4 v2 failures), and failures were reported as "saved" |
+
 ## 1. Wrong answer even though the SQL was right (B9 + B16) · Phase 2 fix
 
 - **Question:** "How many rides were cancelled?" → correct answer **1,925**, agent said **20,000** ❌
