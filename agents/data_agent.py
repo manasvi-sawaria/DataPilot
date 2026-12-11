@@ -20,6 +20,11 @@ OTHER_REPLY = (
     "Hi! I can answer questions about the ride-sharing database (rides, users, vehicles, "
     "payments, ratings), or extract data from an API and transform it. What would you like to do?"
 )
+# Used when ETL is off (e.g. the live demo), so the reply doesn't offer something that won't work
+OTHER_REPLY_SQL_ONLY = (
+    "Hi! I can answer questions about the ride-sharing database (rides, users, vehicles, "
+    "payments, ratings). What would you like to know?"
+)
 
 
 # ---------------------------- DATA AGENT GRAPH ---------------------------- #
@@ -108,7 +113,8 @@ def sql_node(state:DataAgentSchema):
 
 def other_node(state:DataAgentSchema):
 
-    return {"final_answer": OTHER_REPLY, "messages": [AIMessage(content=OTHER_REPLY)]}
+    reply = OTHER_REPLY if etl_available() else OTHER_REPLY_SQL_ONLY
+    return {"final_answer": reply, "messages": [AIMessage(content=reply)]}
 
 
 data_agent_graph = StateGraph(DataAgentSchema)
