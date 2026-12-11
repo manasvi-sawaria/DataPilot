@@ -3,7 +3,8 @@ import os
 
 from config import setup_logging
 from utils.llm_pick import pick_llm
-from utils.etl_tools import ETLTools, FORMATS, resolve_output_folder
+from utils.etl_tools import (ETLTools, FORMATS, SANDBOX_OUTPUT, resolve_input_file,
+                             resolve_output_folder, sandbox_input_path)
 from Models.schema import ETLAgentSchema
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.graph import StateGraph, START, END
@@ -51,6 +52,12 @@ def transform_load_tool(input_file_path:str,output_folder:str,output_format:str,
     """
     etl_tools = ETLTools()
 
+    # Check before reading: the first rows of the file are sent to the LLM
+    try:
+        input_file_path = str(resolve_input_file(input_file_path))
+    except ValueError as e:
+        return f"TRANSFORM FAILED: {e} \n\n The data was NOT saved."
+
     top_3_rows = etl_tools.transform_load_context(input_file_path)
 
     llm = pick_llm("high")
@@ -65,20 +72,24 @@ def transform_load_tool(input_file_path:str,output_folder:str,output_format:str,
         return f"TRANSFORM FAILED: {e} \n\n The data was NOT saved."
     output_path = f"{output_folder}/transformed_data.{extension}"
 
+    # The code runs in a container, so the LLM is given the paths as they look in there
+    code_input_path = sandbox_input_path(input_file_path)
+    code_output_path = f"{SANDBOX_OUTPUT}/transformed_data.{extension}"
+
     prompt = f"""
             You are a Python Data Analyst who uses Pandas to analyze data. 
-            You need to provide only the Pandas Code that will help to perform the right ETL operations on the data stored in the file : {input_file_path}
+            You need to provide only the Pandas Code that will help to perform the right ETL operations on the data stored in the file : {code_input_path}
             as per the user's question. Do not provide any explanation or comments, only
             the code should be provided. The code should be in a format that can be executed 
             in a Python environment with Pandas installed. 
             Don't write anything else than Pandas Code. \n
             
-            Create the Pandas Dataframe from the data stored in the file : {input_file_path} and then 
+            Create the Pandas Dataframe from the data stored in the file : {code_input_path} and then 
             write the code to transform the data and save it as a {extension} file.
-            Save it to exactly this file path: {output_path}
-            Before saving, create the folder if needed: os.makedirs({output_folder!r}, exist_ok=True)
-            Never save to {output_folder!r} itself: it is a folder, not a file name.
-            Include every import the code needs (e.g. import os, import pandas as pd).
+            Save it to exactly this file path: {code_output_path}
+            The folder {SANDBOX_OUTPUT} already exists. Never save to the folder itself.
+            Only these two paths are available, and there is no network access.
+            Include every import the code needs (e.g. import pandas as pd).
             Here's the user's question: {user_question}\n
             Here's the context of the data you will be analyzing: {top_3_rows}\n
 
@@ -91,7 +102,7 @@ def transform_load_tool(input_file_path:str,output_folder:str,output_format:str,
 
     # Execute the Pandas code
     modified_before = os.path.getmtime(output_path) if os.path.isfile(output_path) else None
-    results = etl_tools.execute_code(pandas_code)
+    results = etl_tools.execute_code(pandas_code, input_file_path, output_folder)
 
     # Code can run without errors and still not write the file, so check the file itself too
     error = None

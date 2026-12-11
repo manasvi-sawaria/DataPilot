@@ -1,6 +1,8 @@
 import ipaddress
 import os
 import socket
+import subprocess
+import uuid
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
@@ -10,9 +12,19 @@ import pandas as pd
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 # The only places output files may go (the second one is for eval v2)
 OUTPUT_ROOTS = (PROJECT_ROOT / "data", PROJECT_ROOT / "evals" / "v2" / "etl_out")
+# The only places input files may come from
+INPUT_ROOTS = (PROJECT_ROOT / "data", PROJECT_ROOT / "evals" / "v2")
 FORMATS = ("csv", "json", "parquet")
 REQUEST_TIMEOUT = 10  # seconds
 MAX_REDIRECTS = 5
+SANDBOX_IMAGE = "etl-sandbox"  # built from sandbox/Dockerfile
+SANDBOX_TIMEOUT = 30  # seconds
+SANDBOX_OUTPUT = "/sandbox/output"  # where the output folder appears inside the container
+
+
+def sandbox_input_path(input_file_path: str) -> str:
+    """Where the input file appears inside the container."""
+    return f"/sandbox/input/{Path(input_file_path).name}"
 
 
 def resolve_output_folder(output_folder: str) -> Path:
@@ -22,6 +34,16 @@ def resolve_output_folder(output_folder: str) -> Path:
     if not any(folder.is_relative_to(root) for root in OUTPUT_ROOTS):
         raise ValueError(f"Output folder must be inside data/ or evals/v2/etl_out/, not {output_folder}")
     return folder
+
+
+def resolve_input_file(input_file_path: str) -> Path:
+    """Absolute path of the data file, or ValueError if it isn't one we may read."""
+    file = (PROJECT_ROOT / input_file_path).resolve()
+    if not any(file.is_relative_to(root) for root in INPUT_ROOTS):
+        raise ValueError(f"Input file must be inside data/ or evals/v2/, not {input_file_path}")
+    if not file.is_file() or file.suffix.lower().lstrip(".") not in FORMATS:
+        raise ValueError(f"Input must be an existing csv, json or parquet file: {input_file_path}")
+    return file
 
 
 def check_url(url: str) -> None:
@@ -121,21 +143,58 @@ class ETLTools:
         return top_3_rows
 
 
-    def execute_code(self,code:str):
+    def execute_code(self, code: str, input_file_path: str, output_folder: str):
         """
-        This tool executes the provided code and returns the output.
+        Runs the code in a throwaway Docker container with no network, 512 MB of memory
+        and a time limit. It can only see the input file (read-only) and the output folder.
 
         Args:
-            code (str): The code to be executed.
+            code (str): Python code that uses the container paths.
+            input_file_path (str): Host path of the file to mount.
+            output_folder (str): Host path of the folder to mount, already checked.
         Returns:
-            str: The output of the executed code or an error message if execution fails.
+            str: "Code executed successfully." or an error message.
         """
+        try:
+            input_file = resolve_input_file(input_file_path)
+        except ValueError as e:
+            return f"Failed to execute code: {e}"
+        os.makedirs(output_folder, exist_ok=True)
+
+        name = f"etl-{uuid.uuid4().hex}"
+        command = [
+            "docker", "run", "--rm", "-i", "--name", name,
+            "--pull", "never",
+            "--network", "none",
+            "--memory", "512m", "--memory-swap", "512m",
+            "--cpus", "1", "--pids-limit", "100",
+            "--read-only", "--tmpfs", "/tmp",
+            "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+            "--mount", f"type=bind,source={input_file},target={sandbox_input_path(input_file_path)},readonly",
+            "--mount", f"type=bind,source={output_folder},target={SANDBOX_OUTPUT}",
+        ]
+        if hasattr(os, "getuid"):  # Linux/macOS: write files as the current user
+            command += ["--user", f"{os.getuid()}:{os.getgid()}"]
+        command += [SANDBOX_IMAGE, "python", "-"]
 
         try:
-            exec(code)
+            result = subprocess.run(command, input=code, capture_output=True, text=True,
+                                    encoding="utf-8", errors="replace", timeout=SANDBOX_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            # Stopping the docker command doesn't stop the container, so kill it by name
+            subprocess.run(["docker", "kill", name], capture_output=True)
+            return f"Failed to execute code: it ran longer than {SANDBOX_TIMEOUT} seconds"
+        except FileNotFoundError:
+            return "Failed to execute code: Docker is not installed or not on PATH"
+
+        if result.returncode == 0:
             return "Code executed successfully."
-        except Exception as e:
-            return f"Failed to execute code: {e}"
+        if result.returncode == 137:
+            return "Failed to execute code: the container was killed, most likely over the 512 MB memory limit"
+        # The last line of a traceback is the actual error, so lead with it
+        stderr = result.stderr.strip()
+        error = stderr.splitlines()[-1] if stderr else f"exit code {result.returncode}"
+        return f"Failed to execute code: {error}\n{stderr[-2000:]}"
 
 
 if __name__ == "__main__":

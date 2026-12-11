@@ -27,6 +27,7 @@
 | 3.3 | Code-based SQL checker (`guardrails/sql_guard.py`, sqlglot) runs before the AI judge: one SELECT only, no writes anywhere, no risky functions, only our 5 tables, adds `LIMIT 1000` | Rules that never guess, cost no API call, and block `SELECT ...; DROP ...` tricks. 3 layers now: checker → AI judge → read-only user |
 | 3.4 | `tests/test_sql_guard.py`: 8 unsafe queries must be blocked, 4 safe ones must pass (`uv run pytest`) | One command proves the checker still works after any change |
 | 3.5 | Safer ETL: 10 s request timeout; only public http/https URLs (redirects checked too); output only inside `data/` or `evals/v2/etl_out/` | Stops a slow API hanging the agent, downloads from `localhost`/private IPs (SSRF), and writing files anywhere on the computer |
+| 3.6 | AI-written pandas code runs in a Docker sandbox (`etl-sandbox` image) instead of `exec()`: no network, 512 MB, 30 s, read-only input, only the output folder writable | Whatever the AI's code does, the laptop and other files stay safe. Tested: network blocked, memory hog killed, infinite loop stopped |
 | 2.3c | ETL prompt saves `transformed_data.csv` inside the folder; tool reports failure clearly when the code errors | Files were saved with the folder's name (4 v2 failures), and failures were reported as "saved" |
 
 ## 1. Wrong answer even though the SQL was right (B9 + B16) · Phase 2 fix
