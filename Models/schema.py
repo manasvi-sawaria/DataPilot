@@ -44,3 +44,4 @@ class DataAgentSchema(BaseModel):
     final_answer : str = Field("", description="The answer shown to the user, whichever agent produced it")
     generated_sql : str = Field("", description="SQL the SQL agent generated (empty for other routes)")
     rows : str = Field("", description="Raw result of running the SQL query, as text (empty for other routes)")
+    saved_file : str = Field("", description="File an ETL request saved, relative to the project root (empty if none)")

@@ -37,6 +37,8 @@
 | 3.6 | AI-written pandas code runs in a Docker sandbox (`etl-sandbox` image) instead of `exec()`: no network, 512 MB, 30 s, read-only input, only the output folder writable | Whatever the AI's code does, the laptop and other files stay safe. Tested: network blocked, memory hog killed, infinite loop stopped |
 | 3.7 | Final eval run (100%), then the unseen set (97%) | Measure the improvement, then check it generalizes |
 | Memory | Short-term memory: LangGraph `MemorySaver` checkpointer + one `thread_id` per conversation (`main.py --chat`); router and clarify step read the last 6 messages | Follow-ups work: "How many rides were cancelled?" → 1925, "And how many were completed?" → 16073. Single questions and evals get a fresh thread, so scores aren't affected. (ETL follow-ups not supported yet) |
+| 5.1–5.2 | FastAPI backend (`api/main.py`: `POST /query`, `GET /health`, CORS only for the UI) + React chat UI (`frontend/`, Vite): answer, collapsible SQL, result table, one `thread_id` per browser tab | Use it from a browser; any app can call the API, the UI is just one client. Limits: memory lives in the API process (lost on restart), one slow question ties up a worker |
+| Download | ETL files can be downloaded from the website: the agent returns the saved file's path, `GET /files?path=...` sends it as a download, and the UI shows a "Download" button | Website users can't see the server's folders, so the API hands them the file. Only csv/json/parquet inside `data/` are allowed, so tricks like `../.env` (path traversal) can't reach the API keys. Tested: `../.env`, `data/../.env`, absolute paths all blocked |
 | 4.1 | LangSmith tracing (only `.env` settings, no code) | See every step, its time and tokens. Example: ~15 s per question, and `generate_sql` is the slowest step (~4.8 s, ~3.2K tokens, because the schema text is large) |
 
 ## 1. Wrong answer even though the SQL was right (B9 + B16) · Phase 2 fix
@@ -85,3 +87,6 @@ Saved in `evals/holdout/` (`questions.jsonl`, `results/run1.json`). Run: `uv run
 - **Flash-Lite** everywhere: 500 requests/day (Flash only allows 20)
 - **3 evals shown:** 60% before → 100% after → 97% on unseen questions
 - **No changes after the unseen run**, so it stays a fair test
+- **React + FastAPI for the UI** (instead of Streamlit): more work, but a real API that other apps can use, and a proper full-stack setup.
+- **Not deployed (local + demo video in the README instead):** deploying needs (1) the Postgres database moved online (e.g. Neon), (2) ETL turned off, because free hosting like Streamlit Cloud can't run the Docker sandbox, and (3) a password, so strangers can't use up the Gemini quota. That's ~2 hours, so the README came first. Possible next step: an SQL-only deployed demo.
+  - Interview answer: "It runs locally and there's a demo video in the README. Deploying needs an online database and protection against API-key misuse on a public link. That's the next step."

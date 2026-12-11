@@ -2,8 +2,9 @@ import logging
 
 from utils.llm_pick import pick_llm
 from Models.schema import RouterSchema, DataAgentSchema
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.graph import StateGraph, START, END
+from utils.etl_tools import saved_file_from_tool_message
 from langgraph.checkpoint.memory import MemorySaver
 from utils.history import format_history
 from agents.etl_analyst import etl_analyst
@@ -52,7 +53,7 @@ def router_node(state:DataAgentSchema):
     logger.info("Routed to: %s", route_response)
 
     # The checkpointer keeps state between turns, so clear the previous turn's SQL results
-    return {"route_response": route_response, "final_answer": "", "generated_sql": "", "rows": ""}
+    return {"route_response": route_response, "final_answer": "", "generated_sql": "", "rows": "", "saved_file": ""}
 
 
 def etl_node(state:DataAgentSchema):
@@ -63,7 +64,13 @@ def etl_node(state:DataAgentSchema):
 
     last_message = response["messages"][-1]
 
-    return {"final_answer": last_message.text, "messages": [last_message]}
+    # The tools' own messages say where the file went, so the website can offer it for download
+    saved_file = ""
+    for msg in response["messages"]:
+        if isinstance(msg, ToolMessage):
+            saved_file = saved_file_from_tool_message(msg.text) or saved_file
+
+    return {"final_answer": last_message.text, "messages": [last_message], "saved_file": saved_file}
 
 
 def sql_node(state:DataAgentSchema):

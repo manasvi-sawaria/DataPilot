@@ -14,3 +14,6 @@ wheels/
 .vscode/
 *_graph.png
 evals/v2/etl_out/
+
+# Frontend
+node_modules/

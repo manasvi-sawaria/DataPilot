@@ -1,3 +1,4 @@
+import json
 import logging
 
 import psycopg2
@@ -139,7 +140,8 @@ class DatabaseUtil:
                     name, n = f"{column.name}_{n}", n + 1
                 columns.append(name)
 
-            return str([dict(zip(columns, row)) for row in rows])
+            # JSON so the UI can rebuild the table; dates and decimals become text
+            return json.dumps([dict(zip(columns, row)) for row in rows], default=str, ensure_ascii=False)
         except Exception as e:
             logger.error("Error executing query: %s", e)
             return f"Error executing query: {e}"

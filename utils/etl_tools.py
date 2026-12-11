@@ -1,5 +1,6 @@
 import ipaddress
 import os
+import re
 import socket
 import subprocess
 import uuid
@@ -43,6 +44,38 @@ def resolve_input_file(input_file_path: str) -> Path:
         raise ValueError(f"Input file must be inside data/ or evals/v2/, not {input_file_path}")
     if not file.is_file() or file.suffix.lower().lstrip(".") not in FORMATS:
         raise ValueError(f"Input must be an existing csv, json or parquet file: {input_file_path}")
+    return file
+
+
+# Success messages of the two ETL tools; the captured part is the saved file's path
+_SAVED_PATTERNS = (
+    re.compile(r"Data successfully extracted and saved to (.+)$", re.MULTILINE),
+    re.compile(r"The data is transformed and saved at (.+?) in \S+ format"),
+)
+
+
+def saved_file_from_tool_message(text: str) -> str:
+    """Path of the file an ETL tool saved, relative to the project root, or "" if none was saved."""
+    for pattern in _SAVED_PATTERNS:
+        match = pattern.search(text)
+        if match:
+            file = Path(match.group(1).strip()).resolve()
+            if file.is_file() and file.is_relative_to(PROJECT_ROOT):
+                return file.relative_to(PROJECT_ROOT).as_posix()
+    return ""
+
+
+def resolve_download_file(path: str) -> Path:
+    """Absolute path of a file the website may download, or ValueError.
+
+    Only data files (csv, json, parquet) inside data/ are allowed, so a request like
+    "../.env" can never reach the API keys or anything else on the computer.
+    """
+    file = (PROJECT_ROOT / path).resolve()  # resolve() collapses any ".."
+    if not file.is_relative_to(PROJECT_ROOT / "data"):
+        raise ValueError("Only files inside data/ can be downloaded")
+    if file.suffix.lower().lstrip(".") not in FORMATS or not file.is_file():
+        raise ValueError("No such csv, json or parquet file")
     return file
 
 
