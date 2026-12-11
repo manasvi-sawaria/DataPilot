@@ -81,7 +81,56 @@ Run: `uv run python -m evals.v2.run --name <name>` → saved in `evals/v2/result
 29 new questions written after all fixes (22 SQL: joins, NOT EXISTS, weekends, HAVING, percentages; 7 ETL: 3 new API endpoints, 4 sandbox transforms). Gold answers checked on the database; questions with ties were left out.
 Saved in `evals/holdout/` (`questions.jsonl`, `results/run1.json`). Run: `uv run python -m evals.holdout.run --name <name>`.
 
-## 5. Key decisions
+## 5. Future improvement: human-in-the-loop (HITL)
+
+**Not built, on purpose.** The agent already has 3 security layers (SQL checker → AI judge → read-only DB user) plus the Docker sandbox and download checks. HITL was designed but left for later.
+
+**The problem it would solve:** the 3 layers only stop *changing* data, not *reading* it. Someone on the website could ask "show the email and phone of all users" and get 10,000 people's personal data (PII). Read-only access doesn't stop that leak.
+
+**Key design insight:** if the same user who asks is also the one who clicks "Approve", HITL protects nothing for PII. The requester would approve their own request. So **who approves** depends on **what the risk is**:
+
+| | **Option A: Admin approval** | **Option B: User confirmation** |
+|---|---|---|
+| When it pauses | SQL reads personal data (`users.email`, `users.phone`, or `SELECT *` on users) | An ETL step would overwrite an existing file |
+| Who approves | An **admin** (a different person), on an admin page, with an admin token from `.env` | The **same user**: "`transformed_data.csv` will be overwritten. Continue?" |
+| Protects against | A **wrong user** (data leak, misuse) | The **AI's own mistake** (misunderstanding and deleting the wrong file) |
+| Why the approver makes sense | The requester can't be trusted to judge their own request | The user knows what they meant, so they're the right judge |
+| User sees | "Waiting for admin approval…" | Yes / No buttons |
+| Time to build | ~1 hr | ~40 min |
+
+**How it would be built (both options):**
+1. A **rule-based check** (code, not AI) before `execute_sql` / before saving the file decides if the step is risky.
+2. If risky, the graph pauses with LangGraph **`interrupt()`**. The `MemorySaver` checkpointer already exists, so the paused state is kept per `thread_id`.
+3. Resume with **`Command(resume=True/False)`**: approve runs the step, reject cancels it.
+4. API: `/query` returns `{"needs_approval": true, "sql": ..., "reason": ...}` when paused, plus `POST /approve {thread_id, approved}`. For option A, `/approve` also needs the admin token and there's an admin page listing pending requests.
+5. A `HITL_ENABLED` flag, always off in the eval scripts (an eval can't click "Approve").
+
+**Pros:**
+- Stops PII leaks that read-only access can't (A)
+- Catches the AI's misunderstandings before damage (B)
+- Shows control over risky AI actions, which real companies require
+
+**Cons:**
+- Slower: someone has to be around to approve
+- Option A needs an admin role, a pending-request list, and the memory must survive server restarts (today it's in RAM)
+- Too many approval requests and people click "Approve" without reading ("approval fatigue")
+- Doesn't change accuracy, only safety
+
+**Simpler alternative for PII:** mask or block the `email`/`phone` columns in the SQL checker (e.g. show `a***@example.com`). No approval needed, but no flexibility for genuine admin use.
+
+**Interview answer:** "I designed HITL with LangGraph `interrupt()`. Then I realised that if the requester approves their own request, it protects nothing for personal data. So PII queries need an admin's approval, while self-confirmation only makes sense for catching the AI's own mistakes, like overwriting a file. I left it as the next step because the other security layers were already in place."
+
+## 6. Other future improvements
+
+- **Checker:** normalize dates and months before comparing (the one unseen miss, `2025-08` vs `8`)
+- **ETL follow-ups:** "now save that as json" (the ETL agent only sees the latest message today)
+- **Persistent memory:** store conversations in Postgres instead of RAM, so they survive restarts
+- **Deploy:** SQL-only demo with Neon Postgres + password protection
+- **Bigger unseen test set** (50+ questions) for a more reliable score
+- **MCP server** (FastMCP, ~30 lines): expose the agent as a tool so AI apps like MCP clients or Cursor can ask the database questions. Skipped because the FastAPI API already exposes the agent, and a demo needs an MCP client set up. Same PII concern as HITL applies.
+  - Interview answer: "The agent is already exposed through FastAPI. The next step is an MCP server, so AI clients like MCP clients can use it as a tool."
+
+## 7. Key decisions
 
 - **Gemini** instead of LLM: free tier
 - **Flash-Lite** everywhere: 500 requests/day (Flash only allows 20)

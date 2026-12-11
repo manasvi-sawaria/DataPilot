@@ -11,10 +11,10 @@
 - [x] Phase 1: eval set (20 SQL + ETL questions) = 60%. See `notes/project_notes.md`
 - [x] Phase 2: accuracy fixes
 - [x] Phase 3: security (read-only DB user, SQL checker, tests, safer ETL, Docker sandbox), final eval = 100%, unseen set = 97%
-- [ ] Phase 4: tracing (LangSmith)
-- [ ] Phase 5: API + UI + Docker
-- [ ] Phase 6: human-in-the-loop
-- [ ] Phase 7: MCP (optional)
+- [x] Phase 4: tracing (LangSmith), plus short-term memory (`main.py --chat`)
+- [x] Phase 5: FastAPI + React UI + file download (Docker Compose and deploy skipped, see notes)
+- [ ] Phase 6: human-in-the-loop → moved to future improvements (design in `notes/project_notes.md` section 5)
+- [ ] Phase 7: MCP → moved to future improvements (`notes/project_notes.md` section 6)
 - [ ] Phase 8: README
 
 ---
