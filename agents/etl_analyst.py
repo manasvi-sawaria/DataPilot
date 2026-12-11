@@ -3,7 +3,7 @@ import os
 
 from config import setup_logging
 from utils.llm_pick import pick_llm
-from utils.etl_tools import ETLTools
+from utils.etl_tools import ETLTools, FORMATS, resolve_output_folder
 from Models.schema import ETLAgentSchema
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.graph import StateGraph, START, END
@@ -57,7 +57,13 @@ def transform_load_tool(input_file_path:str,output_folder:str,output_format:str,
 
     # Build the file path here, so the LLM can't save a file named after the folder
     extension = output_format.lower().lstrip(".")
-    output_path = os.path.join(output_folder, f"transformed_data.{extension}").replace("\\", "/")
+    try:
+        output_folder = resolve_output_folder(output_folder).as_posix()
+        if extension not in FORMATS:
+            raise ValueError(f"Unsupported format: {output_format}")
+    except ValueError as e:
+        return f"TRANSFORM FAILED: {e} \n\n The data was NOT saved."
+    output_path = f"{output_folder}/transformed_data.{extension}"
 
     prompt = f"""
             You are a Python Data Analyst who uses Pandas to analyze data. 

@@ -1,6 +1,53 @@
+import ipaddress
 import os
+import socket
+from pathlib import Path
+from urllib.parse import urljoin, urlsplit
+
 import requests
 import pandas as pd
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+# The only places output files may go (the second one is for eval v2)
+OUTPUT_ROOTS = (PROJECT_ROOT / "data", PROJECT_ROOT / "evals" / "v2" / "etl_out")
+FORMATS = ("csv", "json", "parquet")
+REQUEST_TIMEOUT = 10  # seconds
+MAX_REDIRECTS = 5
+
+
+def resolve_output_folder(output_folder: str) -> Path:
+    """Absolute path of the folder, or ValueError if it is outside the allowed ones."""
+    # Relative paths start at the project root; resolve() also collapses any ".."
+    folder = (PROJECT_ROOT / output_folder).resolve()
+    if not any(folder.is_relative_to(root) for root in OUTPUT_ROOTS):
+        raise ValueError(f"Output folder must be inside data/ or evals/v2/etl_out/, not {output_folder}")
+    return folder
+
+
+def check_url(url: str) -> None:
+    """ValueError unless the URL is http(s) and its host has only public IP addresses."""
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ValueError(f"Only http and https URLs are allowed: {url}")
+    try:
+        addresses = socket.getaddrinfo(parts.hostname, None)
+    except socket.gaierror as e:
+        raise ValueError(f"Could not resolve {parts.hostname}: {e}")
+    for address in addresses:
+        ip = ipaddress.ip_address(address[4][0].split("%")[0])
+        if not ip.is_global or ip.is_multicast:
+            raise ValueError(f"URL points to a local or private address: {parts.hostname} ({ip})")
+
+
+def fetch(url: str) -> requests.Response:
+    """GET with a timeout, checking the URL and every redirect it leads to."""
+    for _ in range(MAX_REDIRECTS + 1):
+        check_url(url)
+        response = requests.get(url, timeout=REQUEST_TIMEOUT, allow_redirects=False)
+        if not response.is_redirect:
+            return response
+        url = urljoin(url, response.headers["location"])
+    raise ValueError("Too many redirects")
 
 class ETLTools:
 
@@ -21,11 +68,12 @@ class ETLTools:
 
         """
 
-        project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-        output_folder = os.path.join(project_root, output_folder)      
-
         try:
-            response = requests.get(url)
+            output_folder = resolve_output_folder(output_folder)
+            if format not in FORMATS:
+                return f"Unsupported format: {format}"
+
+            response = fetch(url)
             response.raise_for_status()
             data  = response.json()
 
@@ -37,13 +85,11 @@ class ETLTools:
                 df.to_csv(filename, index=False)
             elif format == "json":
                 df.to_json(filename, orient="records", lines=True)
-            elif format == "parquet":
-                df.to_parquet(filename, index=False)
             else:
-                return f"Unsupported format: {format}"
+                df.to_parquet(filename, index=False)
 
             return f"Data successfully extracted and saved to {filename}"
-        except requests.exceptions.RequestException as e:
+        except (requests.exceptions.RequestException, ValueError) as e:
             return f"Failed to extract data: {e}"
 
 
