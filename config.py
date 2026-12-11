@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     db_user: str = Field("postgres", validation_alias=AliasChoices("DB_USER", "user"))
     db_password: str = Field("", validation_alias=AliasChoices("DB_PASSWORD", "password"))
     db_name: str = Field("postgres", validation_alias=AliasChoices("DB_NAME", "database"))
+    db_sslmode: str = "prefer"  # Neon needs "require"
 
     # Read-only role the SQL agent connects as. No default, so it never falls back to the admin user.
     agent_db_user: str = ""
@@ -35,6 +36,11 @@ class Settings(BaseSettings):
 
     log_level: str = "WARNING"
 
+    # Live demo switches. The defaults keep local behaviour unchanged.
+    etl_enabled: bool = True  # ETL also needs Docker for its sandbox; without it, ETL is off
+    access_code: str = ""     # if set, /query and /files need a matching X-Access-Code header
+    block_pii: bool = False   # if true, the SQL guard blocks users.email, users.phone and SELECT * on users
+
     @property
     def db_config(self) -> dict:
         """Keyword arguments for psycopg2.connect() as the admin user."""
@@ -44,6 +50,7 @@ class Settings(BaseSettings):
             "user": self.db_user,
             "password": self.db_password,
             "dbname": self.db_name,
+            "sslmode": self.db_sslmode,
         }
 
     @property

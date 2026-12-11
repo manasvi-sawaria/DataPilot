@@ -39,3 +39,40 @@ def test_safe_query_passes(query):
     sql, reason = check(query)
     assert reason is None
     assert sql
+
+
+# ---- BLOCK_PII (live demo) ----
+from guardrails.sql_guard import PII_MESSAGE
+
+PII = {
+    "email": "SELECT email FROM users",
+    "phone with alias": "SELECT u.phone FROM users u",
+    "email in where": "SELECT user_id FROM users WHERE email LIKE '%@example.com'",
+    "select star": "SELECT * FROM users",
+    "alias star": "SELECT u.* FROM rides r JOIN users u ON u.user_id = r.rider_id",
+    "star in subquery": "SELECT city FROM (SELECT * FROM users) x",
+    "whole row": "SELECT row_to_json(u) FROM users u",
+}
+
+NOT_PII = {
+    "count star": "SELECT COUNT(*) FROM users",
+    "names and city": "SELECT first_name, last_name, city FROM users",
+    "star without users": "SELECT * FROM rides",
+}
+
+
+@pytest.mark.parametrize("query", PII.values(), ids=PII.keys())
+def test_pii_is_blocked_when_enabled(query):
+    assert check(query, block_pii=True) == (None, PII_MESSAGE)
+
+
+@pytest.mark.parametrize("query", PII.values(), ids=PII.keys())
+def test_pii_is_allowed_by_default(query):
+    sql, reason = check(query)
+    assert reason is None and sql
+
+
+@pytest.mark.parametrize("query", NOT_PII.values(), ids=NOT_PII.keys())
+def test_other_users_queries_pass_with_pii_blocking(query):
+    sql, reason = check(query, block_pii=True)
+    assert reason is None and sql

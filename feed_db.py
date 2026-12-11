@@ -18,6 +18,7 @@ DB_CONFIG = {
     "database": os.environ['database'],
     "user": os.environ['user'],
     "password": os.environ['password'],
+    "sslmode": os.environ.get("DB_SSLMODE", "prefer"),  # Neon needs "require"
 }
 
 CSV_DIR = "data"

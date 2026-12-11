@@ -50,6 +50,9 @@ header h1 { font-size: 0.95rem; font-weight: 600; margin: 0; }
 
 .working { margin: 0; color: var(--soft); }
 
+.note { margin: 0; color: var(--soft); font-size: 0.85rem; }
+.note.error { color: #9b2c1f; margin-bottom: 8px; }
+
 .result-bar { display: flex; gap: 18px; font-size: 0.85rem; }
 
 .sql, .table-wrap { margin-top: 10px; }

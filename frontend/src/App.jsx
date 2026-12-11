@@ -1,6 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 
-const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+// Set: that URL. Empty or unset in a build: the same origin (FastAPI serves the app). Dev server: local API.
+const API_URL = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:8000" : "");
+
+// Sent with every request when the server has an ACCESS_CODE; kept for this tab only
+const accessHeaders = () => {
+  const code = sessionStorage.getItem("access_code");
+  return code ? { "X-Access-Code": code } : {};
+};
+
+// A plain link can't send the access code header, so fetch the file and save it from memory
+async function downloadFile(event, url, name) {
+  event.preventDefault();
+  try {
+    const response = await fetch(url, { headers: accessHeaders() });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const blobUrl = URL.createObjectURL(await response.blob());
+    const a = Object.assign(document.createElement("a"), { href: blobUrl, download: name });
+    a.click();
+    URL.revokeObjectURL(blobUrl);
+  } catch (e) {
+    alert(`Download failed: ${e.message}`);
+  }
+}
 
 // One conversation per browser tab: sessionStorage survives a reload but not a new tab
 function sessionThreadId() {
@@ -100,7 +122,11 @@ function Result({ message }) {
         )}
         {file && (
           // The API sends the file as an attachment, so the browser downloads it
-          <a className="link" href={`${API_URL}/files?path=${encodeURIComponent(file)}`}>
+          <a
+            className="link"
+            href={`${API_URL}/files?path=${encodeURIComponent(file)}`}
+            onClick={(e) => downloadFile(e, `${API_URL}/files?path=${encodeURIComponent(file)}`, file.split("/").pop())}
+          >
             Download {file.split("/").pop()}
           </a>
         )}
@@ -125,8 +151,41 @@ function Exchange({ question, reply }) {
   );
 }
 
+// After 5 seconds the server is probably starting up (a free host sleeps when idle)
 function Working() {
-  return <p className="working" role="status">Loading…</p>;
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 5000);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <p className="working" role="status">
+      {slow ? "Waking up the server, this can take up to a minute." : "Loading…"}
+    </p>
+  );
+}
+
+function AccessCodeForm({ onSubmit, error }) {
+  const [code, setCode] = useState("");
+  function submit(event) {
+    event.preventDefault();
+    if (code.trim()) onSubmit(code.trim());
+  }
+  return (
+    <>
+      {error && <p className="note error">{error}</p>}
+      <form className="composer" onSubmit={submit}>
+        <input
+          type="password"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          placeholder="Access code"
+          autoFocus
+        />
+        <button type="submit" className="send" disabled={!code.trim()}>Enter</button>
+      </form>
+    </>
+  );
 }
 
 // Pairs each question with the reply that follows it
@@ -144,8 +203,28 @@ export default function App() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [etlEnabled, setEtlEnabled] = useState(true);
+  const [needsCode, setNeedsCode] = useState(false);
+  const [codeError, setCodeError] = useState("");
   const bottom = useRef(null);
   const inputRef = useRef(null);
+
+  // What this server allows; also starts waking it up before the first question
+  useEffect(() => {
+    fetch(`${API_URL}/health`)
+      .then((r) => r.json())
+      .then((h) => {
+        setEtlEnabled(h.etl_enabled !== false);
+        setNeedsCode(Boolean(h.access_code_required) && !sessionStorage.getItem("access_code"));
+      })
+      .catch(() => {}); // the first question will show the error
+  }, []);
+
+  function saveCode(code) {
+    sessionStorage.setItem("access_code", code);
+    setCodeError("");
+    setNeedsCode(false);
+  }
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth" });
@@ -161,10 +240,19 @@ export default function App() {
     try {
       const response = await fetch(`${API_URL}/query`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...accessHeaders() },
         body: JSON.stringify({ question, thread_id: threadId }),
       });
       const data = await response.json().catch(() => ({}));
+      if (response.status === 401) {
+        // Ask for the code again, and drop the question it rejected so it can be asked again
+        sessionStorage.removeItem("access_code");
+        setCodeError("That access code didn't work.");
+        setNeedsCode(true);
+        setInput(question);
+        setMessages((m) => m.slice(0, -1));
+        return;
+      }
       if (!response.ok) {
         const detail = typeof data.detail === "string" ? data.detail : `HTTP ${response.status}`;
         throw new Error(detail);
@@ -199,6 +287,7 @@ export default function App() {
           <button type="button" className="link quiet" onClick={newConversation} disabled={loading}>New</button>
         )}
       </header>
+      {!etlEnabled && <p className="note">Live demo: SQL questions only. ETL runs locally in a sandbox.</p>}
 
       <main className="log">
         {exchanges(messages).map((x, i) => <Exchange key={i} {...x} />)}
@@ -206,6 +295,7 @@ export default function App() {
         <div ref={bottom} />
       </main>
 
+      {needsCode ? <AccessCodeForm onSubmit={saveCode} error={codeError} /> : (
       <form className="composer" onSubmit={send}>
         <input
           ref={inputRef}
@@ -217,6 +307,7 @@ export default function App() {
         />
         <button type="submit" className="send" disabled={loading || !input.trim()} >Ask</button>
       </form>
+      )}
     </div>
   );
 }

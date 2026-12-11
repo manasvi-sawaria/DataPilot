@@ -4,7 +4,7 @@ from utils.llm_pick import pick_llm
 from Models.schema import RouterSchema, DataAgentSchema
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.graph import StateGraph, START, END
-from utils.etl_tools import saved_file_from_tool_message
+from utils.etl_tools import ETL_DISABLED_REPLY, etl_available, saved_file_from_tool_message
 from langgraph.checkpoint.memory import MemorySaver
 from utils.history import format_history
 from agents.etl_analyst import etl_analyst
@@ -57,6 +57,10 @@ def router_node(state:DataAgentSchema):
 
 
 def etl_node(state:DataAgentSchema):
+
+    # No sandbox (or switched off): run no tools at all
+    if not etl_available():
+        return {"final_answer": ETL_DISABLED_REPLY, "messages": [AIMessage(content=ETL_DISABLED_REPLY)]}
 
     message = state.messages[-1].text
 

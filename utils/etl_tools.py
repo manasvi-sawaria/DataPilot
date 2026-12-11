@@ -10,6 +10,8 @@ from urllib.parse import urljoin, urlsplit
 import requests
 import pandas as pd
 
+from config import settings
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 # The only places output files may go (the second one is for eval v2)
 OUTPUT_ROOTS = (PROJECT_ROOT / "data", PROJECT_ROOT / "evals" / "v2" / "etl_out")
@@ -21,6 +23,22 @@ MAX_REDIRECTS = 5
 SANDBOX_IMAGE = "etl-sandbox"  # built from sandbox/Dockerfile
 SANDBOX_TIMEOUT = 30  # seconds
 SANDBOX_OUTPUT = "/sandbox/output"  # where the output folder appears inside the container
+
+
+ETL_DISABLED_REPLY = ("ETL is disabled in this live demo because it needs a Docker sandbox. "
+                      "Run the project locally to use it.")
+
+
+def etl_available() -> bool:
+    """ETL runs only when it is enabled and the Docker sandbox can be used. There is no exec() fallback."""
+    if not settings.etl_enabled:
+        return False
+    try:
+        result = subprocess.run(["docker", "image", "inspect", SANDBOX_IMAGE],
+                                capture_output=True, timeout=10)
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return False  # no Docker on PATH (e.g. on Render), or the daemon isn't answering
+    return result.returncode == 0  # fails if the daemon is down or the image isn't built
 
 
 def sandbox_input_path(input_file_path: str) -> str:
@@ -188,6 +206,9 @@ class ETLTools:
         Returns:
             str: "Code executed successfully." or an error message.
         """
+        if not etl_available():
+            return f"Failed to execute code: {ETL_DISABLED_REPLY}"
+
         try:
             input_file = resolve_input_file(input_file_path)
         except ValueError as e:

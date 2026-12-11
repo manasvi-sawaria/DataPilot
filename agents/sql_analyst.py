@@ -126,7 +126,7 @@ def generate_sql(state: AgentSchema) -> dict:
 def is_safe_sql(state: AgentSchema) -> dict:
 
     # Rule-based guard first: a blocked query never reaches the judge or the database
-    sql_query, reason = check(state.generated_sql_query)
+    sql_query, reason = check(state.generated_sql_query, block_pii=settings.block_pii)
 
     if reason:
         logger.warning("SQL guard blocked the query: %s", reason)

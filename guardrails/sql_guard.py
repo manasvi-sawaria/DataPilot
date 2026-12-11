@@ -23,9 +23,14 @@ BLOCKED_FUNCTION_PREFIXES = ("pg_", "lo_", "dblink", "query_to_xml", "cursor_to_
                              "table_to_xml", "schema_to_xml", "database_to_xml")
 BLOCKED_FUNCTIONS = {"set_config", "nextval", "setval"}
 
+PII_COLUMNS = {"email", "phone"}  # only the users table has these
+PII_MESSAGE = "Personal data (email/phone) is blocked in the live demo."
 
-def check(query: str) -> tuple[str | None, str | None]:
+
+def check(query: str, block_pii: bool = False) -> tuple[str | None, str | None]:
     """Return (sql_to_run, None) if the query is allowed, otherwise (None, reason).
+
+    block_pii also blocks reading users.email, users.phone or whole users rows.
 
     sql_to_run is rebuilt from the parsed query, so what was checked is what runs.
     """
@@ -57,6 +62,9 @@ def check(query: str) -> tuple[str | None, str | None]:
                 if node.catalog or node.db not in ("", "public") or node.name not in ALLOWED_TABLES:
                     return None, f"Table {node.sql(dialect='postgres')} is not allowed."
 
+        if block_pii and _reads_pii(statement):
+            return None, PII_MESSAGE
+
         if not statement.args.get("limit"):
             statement = statement.limit(MAX_ROWS)
 
@@ -64,6 +72,28 @@ def check(query: str) -> tuple[str | None, str | None]:
 
     except (SqlglotError, RecursionError) as e:
         return None, f"Could not parse the SQL: {e}"
+
+
+def _reads_pii(statement: exp.Expression) -> bool:
+    """True if the query could return email or phone values. Errs on the side of blocking.
+
+    Any use of a column named email or phone is blocked, even in WHERE, because error
+    messages and filters can reveal values too. If users is in the query, so is any
+    * (except a bare COUNT(*)) and any reference to a whole users row (e.g. row_to_json(u)).
+    """
+    users = [t for t in statement.find_all(exp.Table) if t.name == "users"]
+    user_aliases = {t.alias_or_name for t in users}
+
+    for node in statement.walk():
+        if isinstance(node, exp.Identifier) and node.name in PII_COLUMNS:
+            return True
+        if not users:
+            continue
+        if isinstance(node, exp.Star) and not (isinstance(node.parent, exp.Count) and node.arg_key == "this"):
+            return True
+        if isinstance(node, exp.Column) and not node.table and node.name in user_aliases:
+            return True
+    return False
 
 
 def _is_cte_name(table: exp.Table) -> bool:

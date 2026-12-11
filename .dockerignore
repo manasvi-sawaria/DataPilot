@@ -1,0 +1,24 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Local environments and builds (the image builds its own)
+.venv
+**/node_modules
+frontend/dist
+**/__pycache__
+.git
+.vscode
+
+# ETL and eval outputs
+data/extract
+data/transform
+evals/v2/etl_out
+evals/v2/results
+evals/holdout/results
+
+# Raw seed CSVs: only feed_db.py uses them, and users.csv holds emails and phone numbers
+data/*.csv
+
+*_graph.png
