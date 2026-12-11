@@ -74,6 +74,9 @@ def prompt_query_context(state: AgentSchema) -> dict:
     Return only the columns and rows the question asks for.
     For "which/what is the most/highest/top" questions, return one row (LIMIT 1).
     Use LIMIT 10 only for open lists. If the user asks for a specific number of rows, use that number.
+    When the result can have more than one row, always add an ORDER BY. Use the order the user asks for
+    (including random). If they don't say: results grouped by time (day, month, year) go oldest first;
+    other grouped counts, totals or averages go from highest to lowest; plain rows go by the table's id column.
     Note - Just generate the SQL query without any explanation or additional text because
     this query will be executed directly on the database. So, the output should be SQL
     ready to be executed without any modifications.  
@@ -199,7 +202,9 @@ def represent_final_answer(state: AgentSchema) -> dict:
     execution result of the SQL query and the user's original question. The final answer should be
     concise, clear, and directly address the user's query. Avoid including any SQL code or technical
     details in the final answer. The final answer should be in a user-friendly format that is easy to
-    understand. If the execution result is empty or does not provide a clear answer to the user's question, explain this in the final answer. \n
+    understand. If the execution result is empty or does not provide a clear answer to the user's question, explain this in the final answer.
+    List rows in exactly the same order as the execution result; never reorder them. Copy every number
+    exactly as it is in the result (adding thousands separators or a currency sign is fine). \n
     Here is the execution result: {execution_result} \n
     Here is the user's original question: {curated_question}
     """
