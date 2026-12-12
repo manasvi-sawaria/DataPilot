@@ -204,7 +204,9 @@ def represent_final_answer(state: AgentSchema) -> dict:
     details in the final answer. The final answer should be in a user-friendly format that is easy to
     understand. If the execution result is empty or does not provide a clear answer to the user's question, explain this in the final answer.
     List rows in exactly the same order as the execution result; never reorder them. Copy every number
-    exactly as it is in the result (adding thousands separators or a currency sign is fine). \n
+    exactly as it is in the result (adding thousands separators is fine).
+    Fares and payment amounts are in Canadian dollars: always write them with a $ sign, like $186.04.
+    Never put a $ sign on anything else, such as counts, ratings, distances or surge multipliers. \n
     Here is the execution result: {execution_result} \n
     Here is the user's original question: {curated_question}
     """
