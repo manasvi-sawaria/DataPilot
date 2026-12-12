@@ -22,6 +22,7 @@ body {
 .app {
   max-width: 720px;
   height: 100vh;
+  height: 100dvh; /* phones: only the visible part, so the input isn't hidden behind the browser bar */
   margin: 0 auto;
   padding: 0 24px;
   display: flex;
