@@ -284,12 +284,15 @@ export default function App() {
   return (
     <div className="app">
       <header>
-        <h1>Data Agent</h1>
+        <div className="brand">
+          <h1>AskData</h1>
+          <span className="tagline">Your data, in plain English</span>
+        </div>
         {messages.length > 0 && (
           <button type="button" className="link quiet" onClick={newConversation} disabled={loading}>New</button>
         )}
       </header>
-      {!etlEnabled && <p className="note">Live demo: SQL questions only. ETL runs locally in a sandbox.</p>}
+      {!etlEnabled && <p className="note">SQL questions only. ETL runs locally in a sandbox.</p>}
 
       <main className="log">
         {exchanges(messages).map((x, i) => <Exchange key={i} {...x} />)}
@@ -303,7 +306,7 @@ export default function App() {
           ref={inputRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask a question"
+          placeholder="Ask about rides, payments, ratings…"
           disabled={loading}
           autoFocus
         />

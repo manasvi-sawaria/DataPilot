@@ -30,7 +30,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="AI Data Agent", lifespan=lifespan)
+app = FastAPI(title="AskData", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

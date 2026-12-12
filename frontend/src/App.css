@@ -34,7 +34,9 @@ header {
   justify-content: space-between;
   padding: 24px 0 8px;
 }
-header h1 { font-size: 0.95rem; font-weight: 600; margin: 0; }
+header h1 { font-size: 1.25rem; font-weight: 650; letter-spacing: -0.01em; margin: 0; }
+.brand { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
+.tagline { color: var(--soft); font-size: 0.85rem; }
 
 .log { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 24px; } /* min-height: 0 keeps long chats scrolling inside, input stays on screen */
 

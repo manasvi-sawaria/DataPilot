@@ -1,4 +1,4 @@
-# AI Data Agent
+# AskData
 
 You ask a question about a ride-sharing database in plain English ("how many rides were cancelled?"), and the agent writes the SQL, runs it and tells you the answer. It can also do small ETL jobs: clean or reshape a CSV, or pull data from an API, and give you the file.
 

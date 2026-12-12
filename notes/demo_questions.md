@@ -13,7 +13,7 @@ The expected answers were checked directly against the database, and every quest
 
 ## Intro
 
-> Hi, this is my AI Data Agent. You ask questions about a ride-sharing database in plain English, and it writes the SQL, runs it, and answers back. The database has five tables: rides, users, payments, vehicles and ratings, about 60,000 rows in total. I'll go through ten different kinds of questions, from simple to harder ones, and you can see the SQL behind every answer.
+> Hi, this is AskData, my AI data agent. You ask questions about a ride-sharing database in plain English, and it writes the SQL, runs it, and answers back. The database has five tables: rides, users, payments, vehicles and ratings, about 60,000 rows in total. I'll go through ten different kinds of questions, from simple to harder ones, and you can see the SQL behind every answer.
 
 ---
 
@@ -28,11 +28,11 @@ The expected answers were checked directly against the database, and every quest
 
 ---
 
-## 2. Order given by the user
+## 2. Grouped count
 
-**Type:** How many ratings are there for each star rating, from 1 to 5?
+**Type:** How many ratings are there for each star rating?
 
-**Expected** (in the order 1 to 5):
+**Expected** (may come as 1 to 5 or 5 to 1; the numbers are the same):
 
 | Stars | Ratings |
 |---|---|
@@ -43,7 +43,14 @@ The expected answers were checked directly against the database, and every quest
 | 5 | 7,422 |
 
 **Say:**
-> Now a grouped count. I asked for one to five on purpose. By default the agent sorts groups from biggest to smallest, but when I tell it an order, it follows mine. Most rides get five stars, which makes sense.
+> Now a grouped count: how many ratings there are for each star. About 62 percent are five stars.
+>
+> *(open SQL)* Notice I never asked for any order, but there's an ORDER BY in the query. The agent added that itself, because I've told it to always sort when there's more than one row. So the model picks the order, the database does the sorting, and the answer lists the rows in that same order. That's why the text and the table match.
+
+**If someone asks "why is it sometimes 1 to 5 and sometimes 5 to 1?":**
+> Because I didn't say which order I want. The model writes the query fresh each time, so one time it may sort from one star up, and another time from five stars down. Only the order of the rows changes; the counts are the same, because they come from the database. If I want a fixed order, I just say so in the question, like "from 1 to 5".
+
+In the SQL, `ORDER BY rating DESC` means 5 to 1. `ORDER BY rating ASC`, or just `ORDER BY rating`, means 1 to 5.
 
 ---
 
@@ -174,7 +181,7 @@ Click **New** first.
 
 > ETL is disabled in this live demo because it needs a Docker sandbox. Run the project locally to use it.
 
-The page also shows a line under the title: "Live demo: SQL questions only. ETL runs locally in a sandbox."
+The page also shows a line under the title: "SQL questions only. ETL runs locally in a sandbox."
 
 **Say:**
 > The agent can also do ETL: clean a file and save a new one. But for that the AI writes Python code, and I only run AI-written code inside a Docker sandbox, with no network and limited memory and time. The free server this demo runs on can't run Docker, so instead of running that code unsafely, ETL is switched off here, and it just tells you that. Locally, with Docker, the same request works and gives you a file to download.
