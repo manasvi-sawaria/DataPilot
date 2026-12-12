@@ -292,7 +292,7 @@ export default function App() {
           <button type="button" className="link quiet" onClick={newConversation} disabled={loading}>New</button>
         )}
       </header>
-      {!etlEnabled && <p className="note">SQL questions only. ETL runs locally in a sandbox.</p>}
+      {!etlEnabled && <p className="note">SQL only. ETL runs locally in a sandbox.</p>}
 
       <main className="log">
         {exchanges(messages).map((x, i) => <Exchange key={i} {...x} />)}

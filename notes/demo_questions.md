@@ -181,7 +181,7 @@ Click **New** first.
 
 > ETL is disabled in this live demo because it needs a Docker sandbox. Run the project locally to use it.
 
-The page also shows a line under the title: "SQL questions only. ETL runs locally in a sandbox."
+The page also shows a line under the title: "SQL only. ETL runs locally in a sandbox."
 
 **Say:**
 > The agent can also do ETL: clean a file and save a new one. But for that the AI writes Python code, and I only run AI-written code inside a Docker sandbox, with no network and limited memory and time. The free server this demo runs on can't run Docker, so instead of running that code unsafely, ETL is switched off here, and it just tells you that. Locally, with Docker, the same request works and gives you a file to download.
