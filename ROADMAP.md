@@ -21,9 +21,9 @@
 
 ## How to work (read once)
 
-**1. Start a new chat for each phase** if you use an AI coding assistant.
+**1. Start each phase** by reviewing the checklist and identifying the next unfinished step.
 
-**2. Paste this first in every new chat:**
+**2. If you use a chat tool, set the scope before starting:**
 > Read ROADMAP.md. I'm doing Phase N, step N.X. Rules: make only the change for this step. Before running any command, installing a package, or editing a file not named in the step, ask me first and wait for my yes. Don't call Gemini or run the agent yourself; give me the command and I'll run it. Don't commit. Explain briefly what you changed and why.
 
 **3. Then do the steps one by one:** use the prompt for that step → read the change (`git diff`) → run "Check".
@@ -50,7 +50,7 @@ git push
 
 ---
 
-## Phase 2: Accuracy fixes · Opus/Sonnet · ~1.5 h
+## Phase 2: Accuracy fixes · ~1.5 h
 
 **Why:** the agent answered "20,000 cancelled rides" when the SQL returned 1,925. These fixes target the reasons it gets things wrong.
 
@@ -96,7 +96,7 @@ git push
 
 ---
 
-## Phase 3: Security + second eval run · Sonnet · ~1.5 h
+## Phase 3: Security + second eval run · ~1.5 h
 
 **Why:** an AI that writes SQL can be tricked into deleting data, and the ETL agent runs AI-written Python with `exec()`. We add layers so one mistake can't cause damage.
 
@@ -144,7 +144,7 @@ uv run python -m evals.v2.run --name after
 
 ---
 
-## Phase 4: Tracing · Haiku · ~20 min
+## Phase 4: Tracing · ~20 min
 
 **Why:** to see every step, prompt, time and token count for each question. This is how real teams debug AI apps.
 
@@ -163,7 +163,7 @@ LANGSMITH_PROJECT=ai-data-agent
 
 ---
 
-## Phase 5: API + UI + Docker · Sonnet · ~2 h
+## Phase 5: API + UI + Docker · ~2 h
 
 **Why:** so others can use it from a browser instead of the terminal, and anyone can start it with one command.
 
@@ -186,7 +186,7 @@ LANGSMITH_PROJECT=ai-data-agent
 
 ---
 
-## Phase 6: Human-in-the-loop · Sonnet · ~1.5 h
+## Phase 6: Human-in-the-loop · ~1.5 h
 
 **Why:** risky queries (reading personal data like emails/phones) should wait for a human's OK before they run. HITL doesn't change accuracy, it only pauses.
 
@@ -200,7 +200,7 @@ LANGSMITH_PROJECT=ai-data-agent
 
 ---
 
-## Phase 7: MCP (optional) · Sonnet · ~45 min
+## Phase 7: MCP (optional) · ~45 min
 
 **Why:** lets MCP clients use your agent as a tool, through the same safety checks.
 
@@ -211,7 +211,7 @@ LANGSMITH_PROJECT=ai-data-agent
 
 ---
 
-## Phase 8: README · Haiku · ~30 min
+## Phase 8: README · ~30 min
 
 **8.1**
 > Rewrite README.md in simple words: what the project does, architecture diagram (mermaid), what I added on top of the tutorial (bug fixes, accuracy fixes, self-correction, security layers, sandbox, tracing, API/UI/Docker, HITL), how to run it, and the 3 eval results: evals/v2/results/before.json (60%) and evals/v2/results/after.json (100%) on the 20-question set, and evals/holdout/results/run1.json (28/29 on unseen questions). Use only numbers that are in those files.
