@@ -132,12 +132,12 @@ Saved in `evals/holdout/` (`questions.jsonl`, `results/run1.json`). Run: `uv run
 - **Full deploy with ETL:** a VM (e.g. Oracle Cloud free) where Docker can run, so the sandbox works online too
 - **Persistent memory in Neon** (LangGraph Postgres checkpointer), so a conversation survives Render's sleep and restarts
 - **Bigger unseen test set** (50+ questions) for a more reliable score
-- **MCP server** (FastMCP, ~30 lines): expose the agent as a tool so AI apps like MCP clients or Cursor can ask the database questions. Skipped because the FastAPI API already exposes the agent, and a demo needs an MCP client set up. Same PII concern as HITL applies.
-  - Interview answer: "The agent is already exposed through FastAPI. The next step is an MCP server, so AI clients like MCP clients can use it as a tool."
+- **MCP server** (FastMCP, ~30 lines): expose the agent as a tool so MCP clients can ask the database questions. Skipped because the FastAPI API already exposes the agent, and a demo needs an MCP client set up. Same PII concern as HITL applies.
+  - Interview answer: "The agent is already exposed through FastAPI. The next step is an MCP server, so MCP clients can use it as a tool."
 
 ## 7. Key decisions
 
-- **Gemini** instead of LLM: free tier
+- **Gemini** for its free tier
 - **Flash-Lite** everywhere: 500 requests/day (Flash only allows 20)
 - **3 evals shown:** 60% before → 100% after → 97% on unseen questions
 - **No changes after the unseen run**, so it stays a fair test

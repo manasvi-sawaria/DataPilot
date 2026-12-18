@@ -10,13 +10,12 @@ logger = logging.getLogger(__name__)
 MODELS = {
     "low": settings.llm_model_low,         # rewrite question, final answer
     "medium": settings.llm_model_medium,   # write SQL, safety judge
-    "high": settings.llm_model_high,
-    "high": settings.llm_model_high,     # router + ETL agent (old name kept so other files work)
+    "high": settings.llm_model_high,       # router + ETL agent
 }
 
 
 def pick_llm(level: str):
-    """Return the chat model for a task level: low, medium, high or AI."""
+    """Return the chat model for a task level: low, medium, or high."""
     level = level.lower()
     if level not in MODELS:
         raise ValueError(f"Unsupported level: {level}")

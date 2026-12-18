@@ -10,7 +10,7 @@ It's SQL only, and you need an access code; the reasons are further down. It run
 
 **Demo video** (includes ETL, running locally): VIDEO_LINK_HERE
 
-![UI](docs/ui.png)
+![DataPilot shows the SQL query and counts 10,499 reviews rated above 3 stars](docs/ui.png)
 
 ## How it works
 
@@ -120,5 +120,5 @@ To run the tests: `uv run pytest`. To run the evals: `uv run python -m evals.v2.
 - **Human approval for risky steps.** I designed this with LangGraph's `interrupt()`, but didn't build it. Thinking it through, I realised that if the person asking is also the one who clicks "approve", it protects nothing for personal data. So reading PII would need an admin's approval, while self-approval only makes sense for things like "this will overwrite a file, continue?".
 - **Keep conversation memory in Postgres,** so it survives restarts.
 - **Run ETL online** on a VM where Docker works.
-- **An MCP server,** so tools like MCP clients can query it.
+- **An MCP server,** so MCP clients can query DataPilot.
 - **A date-aware eval checker and a bigger unseen set.**
