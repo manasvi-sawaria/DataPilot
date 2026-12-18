@@ -8,7 +8,7 @@ logger = logging.getLogger(__name__)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Ask the data agent a question.")
+    parser = argparse.ArgumentParser(description="Ask DataPilot a question.")
     parser.add_argument("question", nargs="?", help='e.g. "How many rides were cancelled?"')
     parser.add_argument("--chat", action="store_true",
                         help="keep asking questions in one conversation until you type exit")

@@ -13,7 +13,7 @@ The expected answers were checked directly against the database, and every quest
 
 ## Intro
 
-> Hi, this is AskData, my AI data agent. You ask questions about a ride-sharing database in plain English, and it writes the SQL, runs it, and answers back. The database has five tables: rides, users, payments, vehicles and ratings, about 60,000 rows in total. I'll go through ten different kinds of questions, from simple to harder ones, and you can see the SQL behind every answer.
+> Hi, this is DataPilot, my AI data agent. You ask questions about a ride-sharing database in plain English, and it writes the SQL, runs it, and answers back. The database has five tables: rides, users, payments, vehicles and ratings, about 60,000 rows in total. I'll go through ten different kinds of questions, from simple to harder ones, and you can see the SQL behind every answer.
 
 ---
 

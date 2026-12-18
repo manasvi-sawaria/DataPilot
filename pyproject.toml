@@ -1,7 +1,7 @@
 [project]
-name = "data-agent"
+name = "datapilot"
 version = "0.1.0"
-description = "Add your description here"
+description = "DataPilot lets you query ride data and run ETL tasks in plain English."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

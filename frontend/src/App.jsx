@@ -285,7 +285,7 @@ export default function App() {
     <div className="app">
       <header>
         <div className="brand">
-          <h1>AskData</h1>
+          <h1>DataPilot</h1>
           <span className="tagline">Your data, in plain English</span>
         </div>
         {messages.length > 0 && (
